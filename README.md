@@ -1409,3 +1409,102 @@ Max iterations: 6  |  Consecutive failure limit: 2
 4. **Safety = budgets** — `max_iterations` and `consecutive_failures` prevent runaway loops.
 5. **Architecture boundary** — `app/agents/` is completely separate from `app/rag/`. These are different system archetypes, not the same pipeline with a flag flipped.
 
+---
+
+## Session 13 — In-Class Demo Commands
+
+Run these in order during the live session. Each builds on the previous.
+
+### Step 1 — Inspect a tool directly (no API key needed)
+
+**Goal**: Show that a tool is just a Python function returning structured data.
+
+```bash
+python -c "
+from app.agents.session13.tools import get_policy_info
+import json
+print(json.dumps(get_policy_info('annual_leave'), indent=2))
+"
+```
+
+**Expected**: Full policy object — `annual_cap_days: 18`, accrual, carry-over, notice rules.
+
+---
+
+### Step 2 — Test the parser directly (no API key needed)
+
+**Goal**: Show how the parser converts raw LLM text into a structured action.
+
+```bash
+python -c "
+from app.agents.session13.parser import parse_llm_output
+import json
+raw = '''Thought: I need to check the policy.
+Action: get_policy_info
+Action Input: {\"policy_type\": \"annual_leave\"}'''
+print(json.dumps(parse_llm_output(raw), indent=2))
+"
+```
+
+**Expected**: `{"type": "action", "tool": "get_policy_info", "input": {"policy_type": "annual_leave"}}`
+
+---
+
+### Step 3 — Demo A: Simple policy lookup
+
+**Goal**: One tool call. Watch the agent decide which tool to use, call it, and compose the answer.
+
+```bash
+python -m app.agents.session13.playground --query "What is the annual leave policy at Acme Corp?"
+```
+
+**Expected**: `FINAL ANSWER` in 2 iterations. The agent called `get_policy_info` once, then synthesised the answer.
+
+---
+
+### Step 4 — Demo B: Eligibility check (eligible)
+
+**Goal**: Policy-driven decision. The tool applies the cap rule internally.
+
+```bash
+python -m app.agents.session13.playground --query "Employee EMP-1001 has already taken 15 days of annual leave. Can they take 3 more days?"
+```
+
+**Expected**: `eligible: true`. 15 + 3 = 18 = cap. 0 days remaining after request.
+
+---
+
+### Step 5 — Demo B: Eligibility check (ineligible — contrast)
+
+**Goal**: Same tool, different employee. Show the policy logic correctly rejects the request.
+
+```bash
+python -m app.agents.session13.playground --query "Employee EMP-1003 wants 3 more days of annual leave. Are they eligible?"
+```
+
+**Expected**: `eligible: false`. EMP-1003 has already used all 18 days.
+
+---
+
+### Step 6 — Demo C: Multi-step chain (eligibility + email)
+
+**Goal**: Two tools, conditional. The agent reads the eligibility result and then decides to draft an email.
+
+```bash
+python -m app.agents.session13.playground --query "Employee EMP-1001 has taken 15 days. Check if they can take 3 more days of annual leave. If eligible, draft a formal leave request email to their manager. The reason is a family vacation."
+```
+
+**Expected**: 3 iterations — `check_leave_eligibility` → `draft_leave_email` → `FINAL ANSWER`.
+The agent extracts `employee_name` and `manager_name` from the first observation and passes them to the second tool automatically.
+
+---
+
+### Step 7 — Ad-hoc query (any question)
+
+```bash
+python -m app.agents.session13.playground --query "What is the sick leave policy?"
+python -m app.agents.session13.playground --query "Can EMP-1002 take 5 more days of annual leave?"
+```
+
+Replace the query with any question about Acme Corp leave policies.
+
