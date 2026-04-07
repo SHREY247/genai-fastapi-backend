@@ -152,8 +152,6 @@ class PolicyAgent:
 
             elif parsed["type"] == "action":
                 # Agent wants to call a tool.
-                consecutive_failures = 0  # Reset failure counter on a valid action
-
                 tool_name = parsed["tool"]
                 tool_input = parsed["input"]
 
@@ -167,6 +165,32 @@ class PolicyAgent:
                 observation = self._execute_tool(tool_name, tool_input)
                 obs_text = json.dumps(observation, indent=2)
                 _print_section("OBSERVATION", obs_text)
+
+                # Count failures: unknown tool or wrong-arg error still count.
+                # A successful tool call (no "error" key) resets the counter.
+                # This prevents the agent from looping indefinitely on
+                # hallucinated tool names or mis-specified arguments.
+                if "error" in observation:
+                    consecutive_failures += 1
+                    print(f"  (consecutive failures: {consecutive_failures})")
+                    if consecutive_failures >= 2:
+                        msg = (
+                            "Agent terminated early: 2 consecutive tool or parse failures. "
+                            "The LLM may be calling a non-existent tool or passing wrong arguments. "
+                            f"Last error: {observation.get('error')}"
+                        )
+                        print(f"\n  [TERMINATED] {msg}")
+                        _print_separator("=")
+                        # Still add the step before returning
+                        steps.append({
+                            "iteration": iteration, "type": "action",
+                            "thought": thought, "tool": tool_name,
+                            "input": tool_input, "observation": observation,
+                        })
+                        return self._failure_result(msg, steps, iteration)
+                else:
+                    # Successful tool call — reset the failure counter
+                    consecutive_failures = 0
 
                 # Append this turn to the scratchpad
                 turn = (
