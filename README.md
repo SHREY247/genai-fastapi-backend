@@ -27,7 +27,8 @@ This session teaches you to build and reason about that retrieval system.
 | `session-8-interview-rag-ingestion` | Session 8 | Multi-source RAG — markdown + PDF ingestion, source-aware answers |
 | `session-9-advanced-rag-frameworks` | Session 9 | Framework-based RAG — LlamaIndex, LangChain, BM25, query rewriting |
 | `session10_retrieval_optimization` | Session 10 | Retrieval Optimization — BM25, Hybrid Search, Query Rewriting, multi-strategy comparison |
-| `session11_rag_evaluation`        | Session 11 | Rerieval Evaluation & Observability — RAGAS, Custom Metrics, side-by-side comparison |
+| `session11_rag_evaluation`        | Session 11 | Retrieval Evaluation & Observability — RAGAS, Custom Metrics, side-by-side comparison |
+| `session13-agentic-foundations`   | Session 13 | Agentic Foundations — hand-rolled ReAct loop, tool calling, policy assistant demo |
 
 ---
 
@@ -143,19 +144,27 @@ genai-fastapi-backend/
 │   ├── services/
 │   │   ├── llm_gateway.py           ← Session 4: Request dispatcher
 │   │   └── llm_service.py
-│   └── rag/
-│       ├── ingestion.py             ← Session 7: Load .txt documents
-│       ├── chunking.py              ← Session 7 + 8: Chunking strategies
-│       ├── embedding.py             ← Session 7: HuggingFaceEmbedder
-│       ├── vector_store.py          ← Session 7: FAISS index
-│       ├── retriever.py             ← Session 7: Query + search
-│       ├── prompt_builder.py        ← Session 7 + 8: Prompt construction
-│       ├── pipeline.py              ← Session 7: RAGPipeline
-│       ├── playground.py            ← Session 7: Demo entrypoint
-│       ├── loaders.py               ← Session 8: Markdown + PDF loaders
-│       ├── normalization.py         ← Session 8: Unified Document schema
-│       ├── interview_pipeline.py    ← Session 8: InterviewRAGPipeline
-│       └── interview_playground.py  ← Session 8: Demo entrypoint
+│   ├── rag/
+│   │   ├── ingestion.py             ← Session 7: Load .txt documents
+│   │   ├── chunking.py              ← Session 7 + 8: Chunking strategies
+│   │   ├── embedding.py             ← Session 7: HuggingFaceEmbedder
+│   │   ├── vector_store.py          ← Session 7: FAISS index
+│   │   ├── retriever.py             ← Session 7: Query + search
+│   │   ├── prompt_builder.py        ← Session 7 + 8: Prompt construction
+│   │   ├── pipeline.py              ← Session 7: RAGPipeline
+│   │   ├── playground.py            ← Session 7: Demo entrypoint
+│   │   ├── loaders.py               ← Session 8: Markdown + PDF loaders
+│   │   ├── normalization.py         ← Session 8: Unified Document schema
+│   │   ├── interview_pipeline.py    ← Session 8: InterviewRAGPipeline
+│   │   └── interview_playground.py  ← Session 8: Demo entrypoint
+│   └── agents/                      ← NEW: Agentic modules (Session 13+)
+│       └── session13/
+│           ├── tools.py             ← Session 13: Mock policy tools
+│           ├── prompt.py            ← Session 13: Prompt builder
+│           ├── parser.py            ← Session 13: ReAct output parser
+│           ├── llm_caller.py        ← Session 13: CLI-safe Groq wrapper
+│           ├── agent.py             ← Session 13: PolicyAgent (ReAct loop)
+│           └── playground.py        ← Session 13: Demo entrypoint
 ├── data/                            ← Session 7: .txt sample documents
 │   ├── hr_policy_expanded.txt
 │   ├── onboarding_guide.txt
@@ -1036,4 +1045,367 @@ python -m app.rag.session11.playground --eval --no-answers
 python -m app.rag.session11.playground --observe
 ```
 *Note: This command will call the LLM for the final answer. Use sparingly.*
+
+---
+
+## What's New in Session 13
+
+Session 13 marks the **architectural shift** from RAG systems to agentic systems.
+
+### The Core Question
+
+Sessions 7–12 built retrieval pipelines that answer a single question in one pass:
+```
+Query → Retrieve → LLM → Answer
+```
+
+But what if the task requires multiple steps? What if the system needs to **decide** what to do, **act**, observe the result, and **decide again**?
+
+> Session 13 teaches exactly that:
+> **An agent is a control loop, not a single LLM call.**
+
+### What Changes Architecturally
+
+| RAG (Sessions 7–12) | Agent (Session 13) |
+|---------------------|--------------------|
+| Always retrieves | Decides whether to retrieve |
+| One LLM call per query | Multiple LLM calls per task |
+| Tools = retriever only | Tools = any Python function |
+| No iteration | Iterates until task is solved |
+| Deterministic flow | Dynamic, goal-directed flow |
+
+### No New Frameworks
+
+This session uses **zero new dependencies**. The agent loop is 100% hand-rolled Python — no LangChain agents, no CrewAI, no AutoGen. The goal is to teach the mechanics, not the abstractions.
+
+### Domain: Leave / Policy Assistant (Acme Corp)
+
+The agent answers leave and HR policy questions:
+- Simple: *"What is the annual leave policy?"*
+- Eligibility check: *"Can EMP-1001 take 3 more days?"*
+- Multi-step: *"Check eligibility and draft an email to the manager."*
+
+This domain is classroom-safe, connects to the `hr_policy_expanded.txt` data from Session 7, and naturally shows the exact point where a one-shot answer system is not enough.
+
+### New Modules
+
+| File | Purpose |
+|------|---------|
+| `app/agents/session13/tools.py` | 3 mock tools: `get_policy_info`, `check_leave_eligibility`, `draft_leave_email` |
+| `app/agents/session13/prompt.py` | Builds the full ReAct prompt (system + scratchpad + goal) |
+| `app/agents/session13/parser.py` | Parses LLM output into `action`, `final`, or `error` |
+| `app/agents/session13/llm_caller.py` | Standalone Groq caller (no FastAPI dependency) |
+| `app/agents/session13/agent.py` | `PolicyAgent`: the ReAct control loop |
+| `app/agents/session13/playground.py` | Entry point: curated demos + `--query` mode |
+
+### No Changes to app/rag/
+
+The Session 13 agent lives entirely in `app/agents/`. The existing RAG pipeline is completely untouched.
+
+---
+
+## Session 13 — Getting Started (Students)
+
+Everything you need to go from zero to running the agent playground.
+
+### Step 1 — Get the branch
+
+**If you already have the repo cloned:**
+```bash
+git fetch origin
+git checkout session13-agentic-foundations
+```
+
+**If you are cloning for the first time:**
+```bash
+git clone https://github.com/SHREY247/genai-fastapi-backend.git
+cd genai-fastapi-backend
+git checkout session13-agentic-foundations
+```
+
+---
+
+### Step 2 — Set up your environment
+
+```bash
+# Create and activate virtual environment
+python -m venv venv
+source venv/bin/activate        # macOS / Linux
+venv\Scripts\activate           # Windows
+
+# Install dependencies (same requirements.txt as all prior sessions)
+pip install -r requirements.txt
+```
+
+---
+
+### Step 3 — Configure your API key
+
+```bash
+cp .env.example .env
+# Open .env and fill in your Groq API key:
+#   GROQ_API_KEY=gsk_...
+```
+
+> The agent uses `GROQ_MODEL` from `.env` (default: `llama-3.3-70b-versatile`).
+> No other API key is needed for Session 13.
+
+---
+
+### Step 4 — Verify imports (no API key needed)
+
+Run this before the live session to confirm the module loads correctly:
+
+```bash
+python -c "from app.agents.session13 import tools, parser, prompt, llm_caller, agent; print('Session 13 imports OK')"
+```
+
+**Expected:**
+```
+Session 13 imports OK
+```
+
+If this fails, check that you are in the repo root and the virtual environment is active.
+
+---
+
+### Step 5 — Inspect the tools (no API key needed)
+
+See the mock tools in action before touching the agent:
+
+```bash
+python -c "
+from app.agents.session13.tools import get_policy_info, check_leave_eligibility, TOOL_REGISTRY
+import json
+
+# What does the policy object look like?
+print('=== Annual Leave Policy ===')
+print(json.dumps(get_policy_info('annual_leave'), indent=2))
+
+# Run the eligibility check — policy-driven internally
+print()
+print('=== Eligibility: EMP-1001, 3 days ===')
+print(json.dumps(check_leave_eligibility('EMP-1001', 3), indent=2))
+
+print()
+print('Available tools:', list(TOOL_REGISTRY.keys()))
+"
+```
+
+**Expected (key fields):**
+```
+=== Annual Leave Policy ===
+{
+  "policy_type": "annual_leave",
+  "annual_cap_days": 18,
+  ...
+}
+
+=== Eligibility: EMP-1001, 3 days ===
+{
+  "employee_id": "EMP-1001",
+  "annual_leave_taken": 15,
+  "annual_leave_cap": 18,
+  "requested_days": 3,
+  "remaining_after_request": 0,
+  "eligible": true,
+  "reason": "Request is within the annual leave cap. 0 day(s) will remain."
+}
+
+Available tools: ['get_policy_info', 'check_leave_eligibility', 'draft_leave_email']
+```
+
+**Teaching point**: Tools are just Python functions. The agent calls them by name — no framework, no magic.
+
+---
+
+### Step 6 — Run the curated demo (3 examples)
+
+```bash
+python -m app.agents.session13.playground
+```
+
+This runs three pre-defined examples that build in complexity:
+
+| Demo | Goal | Tools Used | Agent Steps |
+|------|------|-----------|-------------|
+| A — Simple lookup | "What is the annual leave policy?" | `get_policy_info` | 1 |
+| B — Eligibility check | "Can EMP-1001 take 3 more days?" | `check_leave_eligibility` | 1 |
+| C — Multi-step | Check eligibility + draft email if eligible | `check_leave_eligibility` → `draft_leave_email` | 2 |
+
+**What you will see per example:**
+```
+======================================================================
+  AGENT GOAL: What is the annual leave policy at Acme Corp?
+======================================================================
+
+  --- Iteration 1 / 6 ---
+
+  [THOUGHT]
+    The user wants to know the annual leave policy.
+    I should call get_policy_info with policy_type = "annual_leave".
+
+  [ACTION]
+    get_policy_info
+      Input: {"policy_type": "annual_leave"}
+
+  [OBSERVATION]
+    {"annual_cap_days": 18, "accrual": "Accrued monthly...", ...}
+
+  --- Iteration 2 / 6 ---
+
+  [FINAL ANSWER]
+    Acme Corp employees accrue 18 days of paid annual leave per year...
+```
+
+**Key teaching moment**: Point to the iteration counter. The agent called the LLM twice — once to decide the tool, once to form the final answer. That's the loop students need to understand.
+
+---
+
+### Step 7 — Ask your own question (ad-hoc mode)
+
+```bash
+# Single custom query
+python -m app.agents.session13.playground --query "What is the sick leave policy?"
+
+python -m app.agents.session13.playground --query "Can EMP-1002 take 10 more days of annual leave?"
+
+python -m app.agents.session13.playground --query "What is the paternity leave duration?"
+```
+
+This lets students ask live questions during class. The agent reasoning trace is printed for every query.
+
+---
+
+### Step 8 — Run the agent programmatically (for live explanation)
+
+Useful when you want to explain a single step at a time in the REPL:
+
+```bash
+python -c "
+from app.agents.session13.agent import PolicyAgent
+
+agent = PolicyAgent(max_iterations=6)
+result = agent.run('Can EMP-1001 take 3 more days of annual leave?')
+
+print()
+print('Iterations used:', result['iterations'])
+print('Success        :', result['success'])
+print('Final answer   :', result['answer'])
+"
+```
+
+**Expected:**
+```
+Iterations used: 2
+Success        : True
+Final answer   : Yes, EMP-1001 can take 3 more days. They have used 15 of
+                 their 18-day annual PTO cap...
+```
+
+---
+
+### Step 9 — Inspect the parser directly (no API key needed)
+
+Show students how the parser converts raw LLM text into structured steps:
+
+```bash
+python -c "
+from app.agents.session13.parser import parse_llm_output
+import json
+
+# Simulates a normal tool-call response from the LLM
+action_response = '''Thought: I need to check the policy first.
+Action: get_policy_info
+Action Input: {\"policy_type\": \"annual_leave\"}'''
+
+# Simulates a final answer
+final_response = 'Final Answer: The annual leave cap is 18 days per year.'
+
+print('=== Parsed tool call ===')
+print(json.dumps(parse_llm_output(action_response), indent=2))
+
+print()
+print('=== Parsed final answer ===')
+print(json.dumps(parse_llm_output(final_response), indent=2))
+"
+```
+
+**Expected:**
+```
+=== Parsed tool call ===
+{
+  "type": "action",
+  "tool": "get_policy_info",
+  "input": {"policy_type": "annual_leave"}
+}
+
+=== Parsed final answer ===
+{
+  "type": "final",
+  "answer": "The annual leave cap is 18 days per year."
+}
+```
+
+**Teaching point**: The parser is the bridge between the LLM's text output and the agent's Python logic. It's intentionally simple — just string operations and a JSON parse.
+
+---
+
+## Session 13 — Common Issues
+
+| Issue | Cause | Fix |
+|-------|-------|-----|
+| `GROQ_API_KEY is not set` | `.env` not configured | `cp .env.example .env` then add key |
+| `Rate limit reached` (429) | Groq free-tier TPM limit | Wait ~60s between runs. The demo has a 5s auto-retry. |
+| `ModuleNotFoundError: app` | Running from wrong directory | Always run from repo root: `cd genai-fastapi-backend` |
+| Agent loops without answer | LLM not following format | Check your `GROQ_MODEL` in `.env`. `llama-3.3-70b-versatile` is recommended. |
+| Parser returns `error` type | Malformed LLM output | The agent counts consecutive failures and exits after 2 — check the printed reason. |
+
+---
+
+## Session 13 — Architecture Diagram
+
+```
+User Goal
+    │
+    ▼
+ ┌─────────────────────────────────────────┐
+ │           PolicyAgent.run()             │
+ │                                         │
+ │  ┌─────────────────────────────────┐    │
+ │  │  1. build_prompt()              │    │
+ │  │     goal + scratchpad           │    │
+ │  └────────────┬────────────────────┘    │
+ │               │                         │
+ │  ┌────────────▼────────────────────┐    │
+ │  │  2. AgentLLMCaller.generate()   │    │
+ │  │     Groq API (temperature=0)    │    │
+ │  └────────────┬────────────────────┘    │
+ │               │                         │
+ │  ┌────────────▼────────────────────┐    │
+ │  │  3. parse_llm_output()          │    │
+ │  │     "action" / "final" / "error"│    │
+ │  └────────────┬────────────────────┘    │
+ │               │                         │
+ │      ┌────────┴────────┐                │
+ │      ▼                 ▼                │
+ │  [action]          [final]              │
+ │  Tool lookup       Return answer        │
+ │  Execute tool      ─────────────────────┼─► Answer
+ │  Append obs.                            │
+ │  Loop again                             │
+ └─────────────────────────────────────────┘
+
+Max iterations: 6  |  Consecutive failure limit: 2
+```
+
+---
+
+## Session 13 — Key Takeaways for Students
+
+1. **An agent is a loop** — not a single LLM call. The loop is the agent.
+2. **Tools are plain Python functions** — the LLM decides which to call, but Python executes them.
+3. **The scratchpad is working memory** — Thought + Action + Observation accumulates across iterations.
+4. **Safety = budgets** — `max_iterations` and `consecutive_failures` prevent runaway loops.
+5. **Architecture boundary** — `app/agents/` is completely separate from `app/rag/`. These are different system archetypes, not the same pipeline with a flag flipped.
 
