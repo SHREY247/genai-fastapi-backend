@@ -29,6 +29,7 @@ This session teaches you to build and reason about that retrieval system.
 | `session10_retrieval_optimization` | Session 10 | Retrieval Optimization — BM25, Hybrid Search, Query Rewriting, multi-strategy comparison |
 | `session11_rag_evaluation`        | Session 11 | Retrieval Evaluation & Observability — RAGAS, Custom Metrics, side-by-side comparison |
 | `session13-agentic-foundations`   | Session 13 | Agentic Foundations — hand-rolled ReAct loop, tool calling, policy assistant demo |
+| `session14-agent-reliability`     | Session 14 | Agent Reliability — structured JSON outputs, validation, retry/fallback, observability |
 
 ---
 
@@ -165,6 +166,12 @@ genai-fastapi-backend/
 │           ├── llm_caller.py        ← Session 13: CLI-safe Groq wrapper
 │           ├── agent.py             ← Session 13: PolicyAgent (ReAct loop)
 │           └── playground.py        ← Session 13: Demo entrypoint
+│       └── session14/               ← NEW: Agent Reliability (Session 14)
+│           ├── tools.py             ← Session 14: Reused tools + TOOL_SCHEMAS
+│           ├── prompt.py            ← Session 14: JSON-first prompt + correction template
+│           ├── parser.py            ← Session 14: JSON parser + validation layer
+│           ├── agent.py             ← Session 14: ReliablePolicyAgent (upgraded loop)
+│           └── playground.py        ← Session 14: Demo + --compare mode
 ├── data/                            ← Session 7: .txt sample documents
 │   ├── hr_policy_expanded.txt
 │   ├── onboarding_guide.txt
@@ -1507,4 +1514,451 @@ python -m app.agents.session13.playground --query "Can EMP-1002 take 5 more days
 ```
 
 Replace the query with any question about Acme Corp leave policies.
+
+---
+
+## What's New in Session 14
+
+Session 14 is the **reliability upgrade** for the Session 13 agent.
+
+### The Core Question
+
+Session 13 proved that an agent *works*. But does it *fail safely*?
+
+> Session 14 teaches exactly that:
+> **A reliable agent behaves predictably and fails gracefully.**
+
+### What Changes from Session 13
+
+| Session 13 | Session 14 |
+|---|---|
+| Free-text output (`Thought: / Action: / Action Input:`) | Strict JSON objects (`{"type": "action", ...}`) |
+| String-matching parser (partition-based) | JSON-first parser with text fallback |
+| No pre-call validation | Schema-based validation before tool dispatch |
+| Crash or loop on bad format | Retry with correction prompt (bounded: 2 retries) |
+| Basic consecutive failure counter | Separate format-error vs tool-error tracking |
+| Simple result dict `{answer, steps, iterations, success}` | Adds `total_llm_calls`, `termination_reason` |
+| Tool descriptions only in prompt text | Machine-readable `TOOL_SCHEMAS` for validation |
+
+### No New Dependencies
+
+Like Session 13, this session uses **zero new dependencies**. The only change is smarter Python.
+
+### Domain: Same Leave / Policy Assistant
+
+Same 3 tools, same mock data, same Acme Corp employees. The domain didn't change — the *reliability* did.
+
+### New Modules
+
+| File | Purpose |
+|------|---------|
+| `app/agents/session14/tools.py` | Reused tools from S13 + new `TOOL_SCHEMAS` for validation |
+| `app/agents/session14/prompt.py` | JSON-first prompt template + correction prompt for retries |
+| `app/agents/session14/parser.py` | JSON parser + validation layer (fields, types, tool existence) |
+| `app/agents/session14/agent.py` | `ReliablePolicyAgent`: upgraded loop with retry/fallback/observability |
+| `app/agents/session14/playground.py` | Entry point: curated demos + `--query` + `--compare` mode |
+
+### No Changes to Session 13 or app/rag/
+
+Session 14 lives entirely in `app/agents/session14/`. Session 13 code is completely untouched. The agent reuses the `AgentLLMCaller` from Session 13 directly — no duplication.
+
+---
+
+## Session 14 — Getting Started (Students)
+
+Everything you need to go from zero to running the reliable agent playground.
+
+### Step 1 — Get the branch
+
+**If you already have the repo cloned:**
+```bash
+git fetch origin
+git checkout session14-agent-reliability
+```
+
+**If you are cloning for the first time:**
+```bash
+git clone https://github.com/SHREY247/genai-fastapi-backend.git
+cd genai-fastapi-backend
+git checkout session14-agent-reliability
+```
+
+---
+
+### Step 2 — Set up your environment
+
+```bash
+# Create and activate virtual environment
+python -m venv venv
+source venv/bin/activate        # macOS / Linux
+venv\Scripts\activate           # Windows
+
+# Install dependencies (same requirements.txt as all prior sessions)
+pip install -r requirements.txt
+```
+
+---
+
+### Step 3 — Configure your API key
+
+```bash
+cp .env.example .env
+# Open .env and fill in your Groq API key:
+#   GROQ_API_KEY=gsk_...
+```
+
+> The agent uses `GROQ_MODEL` from `.env` (default: `llama-3.3-70b-versatile`).
+> No other API key is needed for Session 14.
+
+---
+
+### Step 4 — Verify imports (no API key needed)
+
+```bash
+python -c "from app.agents.session14 import tools, parser, prompt, agent; print('Session 14 imports OK')"
+```
+
+**Expected:**
+```
+Session 14 imports OK
+```
+
+---
+
+### Step 5 — Test the validation layer (no API key needed)
+
+See how the Session 14 parser validates JSON outputs before tool dispatch:
+
+```bash
+python -c "
+from app.agents.session14.parser import parse_and_validate
+import json
+
+# Valid action — passes all checks
+good = '{\"type\": \"action\", \"thought\": \"check policy\", \"tool\": \"get_policy_info\", \"input\": {\"policy_type\": \"annual_leave\"}}'
+print('=== Valid Action ===')
+print(json.dumps(parse_and_validate(good), indent=2))
+
+# Invalid tool name — caught before dispatch
+bad_tool = '{\"type\": \"action\", \"thought\": \"check\", \"tool\": \"lookup_policy\", \"input\": {}}'
+print()
+print('=== Invalid Tool Name ===')
+print(json.dumps(parse_and_validate(bad_tool), indent=2))
+
+# Missing required argument — caught before dispatch
+missing_arg = '{\"type\": \"action\", \"thought\": \"check\", \"tool\": \"check_leave_eligibility\", \"input\": {\"employee_id\": \"EMP-1001\"}}'
+print()
+print('=== Missing Required Arg ===')
+print(json.dumps(parse_and_validate(missing_arg), indent=2))
+
+# Valid final answer
+final = '{\"type\": \"final\", \"thought\": \"done\", \"answer\": \"The annual leave cap is 18 days.\"}'
+print()
+print('=== Valid Final Answer ===')
+print(json.dumps(parse_and_validate(final), indent=2))
+"
+```
+
+**Expected:**
+```
+=== Valid Action ===
+{"type": "action", "thought": "check policy", "tool": "get_policy_info", "input": {"policy_type": "annual_leave"}}
+
+=== Invalid Tool Name ===
+{"type": "error", "raw": "...", "reason": "Unknown tool: \"lookup_policy\". Valid tool names are: ..."}
+
+=== Missing Required Arg ===
+{"type": "error", "raw": "...", "reason": "Tool \"check_leave_eligibility\" is missing required argument(s): ['requested_days']. ..."}
+
+=== Valid Final Answer ===
+{"type": "final", "thought": "done", "answer": "The annual leave cap is 18 days."}
+```
+
+**Teaching point**: In Session 13, these errors would only surface when the tool function raised a `TypeError`. In Session 14, they're caught *before* the tool is called — deterministically, with clear error messages.
+
+---
+
+### Step 6 — Run the curated demo (3 examples)
+
+```bash
+python -m app.agents.session14.playground
+```
+
+This runs three pre-defined examples that build in complexity:
+
+| Demo | Goal | Tools Used | Key Observation |
+|------|------|-----------|-----------------|
+| A — Simple lookup | "What is the annual leave policy?" | `get_policy_info` | JSON output, clean validation |
+| B — Eligibility check | "Can EMP-1001 take 3 more?" | `check_leave_eligibility` | Schema validation before dispatch |
+| C — Multi-step | Check eligibility + draft email | `check_leave_eligibility` → `draft_leave_email` | Multi-step with structured trace |
+
+**What you will see per example:**
+```
+══════════════════════════════════════════════════════════════════════
+  AGENT GOAL: What is the annual leave policy at Acme Corp?
+══════════════════════════════════════════════════════════════════════
+
+  ──────────────────────────────────────────────────
+  │ Iteration 1 / 5
+  ──────────────────────────────────────────────────
+
+  [RAW LLM OUTPUT (attempt 1)]
+    {"type": "action", "thought": "Look up annual leave policy",
+     "tool": "get_policy_info", "input": {"policy_type": "annual_leave"}}
+
+  [THOUGHT]
+    Look up annual leave policy
+
+  [ACTION]
+    get_policy_info
+
+  [INPUT]
+    {"policy_type": "annual_leave"}
+
+  [OBSERVATION]
+    {"policy_type": "annual_leave", "annual_cap_days": 18, ...}
+
+  ──────────────────────────────────────────────────
+  │ Iteration 2 / 5
+  ──────────────────────────────────────────────────
+
+  [FINAL ANSWER]
+    Acme Corp employees accrue 18 days of paid annual leave...
+
+  [✓ SUCCESS]
+    Iterations:         2
+    Total LLM calls:    2
+    Termination reason: final_answer
+```
+
+**Key difference from Session 13**: Notice the raw JSON output, the validation pass, and the `termination_reason` in the summary.
+
+---
+
+### Step 7 — Ask your own question (ad-hoc mode)
+
+```bash
+python -m app.agents.session14.playground --query "What is the sick leave policy?"
+
+python -m app.agents.session14.playground --query "Can EMP-1002 take 10 more days of annual leave?"
+
+python -m app.agents.session14.playground --query "Employee EMP-1001 has taken 15 annual leave days. Check eligibility for 3 more days and draft an email if eligible. The reason is a family vacation."
+```
+
+---
+
+### Step 8 — Compare Session 13 vs 14 side by side
+
+```bash
+python -m app.agents.session14.playground --compare
+```
+
+This runs the **same query** on both the Session 13 `PolicyAgent` and the Session 14 `ReliablePolicyAgent`, printing both traces back-to-back.
+
+**What to notice:**
+- Session 13 uses `Thought: / Action: / Action Input:` (free text)
+- Session 14 uses JSON objects with validation
+- Session 14 reports *why* it stopped (`termination_reason`)
+- Session 14 counts total LLM calls including any retries
+- Both produce the same correct answer — but Session 14 is more predictable
+
+---
+
+### Step 9 — Run the agent programmatically
+
+Useful for explaining single runs in the REPL:
+
+```bash
+python -c "
+from app.agents.session14.agent import ReliablePolicyAgent
+
+agent = ReliablePolicyAgent(max_iterations=5, max_format_retries=2)
+result = agent.run('Can EMP-1001 take 3 more days of annual leave?')
+
+print()
+print('Iterations used:', result['iterations'])
+print('Total LLM calls:', result['total_llm_calls'])
+print('Success        :', result['success'])
+print('Stopped because:', result['termination_reason'])
+print('Final answer   :', result['answer'][:100], '...')
+"
+```
+
+**Expected:**
+```
+Iterations used: 2
+Total LLM calls: 2
+Success        : True
+Stopped because: final_answer
+Final answer   : Yes, EMP-1001 can take 3 more days. They have used 15 of their 18-day cap... ...
+```
+
+---
+
+## Session 14 — Common Issues
+
+| Issue | Cause | Fix |
+|-------|-------|-----|
+| `GROQ_API_KEY is not set` | `.env` not configured | `cp .env.example .env` then add key |
+| `Rate limit reached` (429) | Groq free-tier TPM limit | Wait ~60s between runs. The caller has a 5s auto-retry. |
+| `ModuleNotFoundError: app` | Running from wrong directory | Always run from repo root: `cd genai-fastapi-backend` |
+| Agent terminates with `format_failure` | LLM not returning JSON | Check `GROQ_MODEL` in `.env`. `llama-3.3-70b-versatile` is recommended. |
+| `termination_reason: max_iterations` | Task too complex for budget | Increase `max_iterations` (default: 5) |
+
+---
+
+## Session 14 — Architecture Diagram
+
+```
+User Goal
+    │
+    ▼
+ ┌──────────────────────────────────────────────────────┐
+ │           ReliablePolicyAgent.run()                  │
+ │                                                      │
+ │  ┌──────────────────────────────────────────┐        │
+ │  │  1. build_prompt()                       │        │
+ │  │     goal + JSON scratchpad               │        │
+ │  └───────────────┬──────────────────────────┘        │
+ │                  │                                   │
+ │  ┌───────────────▼──────────────────────────┐        │
+ │  │  2. AgentLLMCaller.generate()            │        │
+ │  │     Groq API (temperature=0)             │        │
+ │  └───────────────┬──────────────────────────┘        │
+ │                  │                                   │
+ │  ┌───────────────▼──────────────────────────┐        │
+ │  │  3. parse_and_validate()        ◄────┐   │        │
+ │  │     JSON parse + schema check   │    │   │        │
+ │  │     "action" / "final" / "error"│    │   │        │
+ │  └───────────────┬─────────────────┘    │   │        │
+ │                  │                      │   │        │
+ │          ┌───────┴───────┐         ┌────┘   │        │
+ │          ▼               ▼         │        │        │
+ │      [action]        [error]     retry      │        │
+ │      Validate        Build       (max 2)    │        │
+ │      tool+input      correction             │        │
+ │      Execute tool    prompt                  │        │
+ │      Append obs.                             │        │
+ │      Loop again                              │        │
+ │          │                                   │        │
+ │          ▼                                   │        │
+ │      [final]                                 │        │
+ │      Return answer ──────────────────────────┼──► Answer
+ │                                              │
+ └──────────────────────────────────────────────────────┘
+
+ Max iterations: 5  |  Max format retries: 2  |  Tool error limit: 2
+```
+
+---
+
+## Session 14 — Key Takeaways for Students
+
+1. **Structured outputs > free text** — JSON parsing is deterministic; string matching is fragile.
+2. **Validate before you execute** — Check tool names, required fields, and types *before* calling the function.
+3. **Retry with bounds** — Correction prompts give the LLM a second chance, but capped at 2 to avoid infinite loops.
+4. **Know why it stopped** — `termination_reason` tells you: `final_answer`, `format_failure`, `tool_failure`, `max_iterations`, or `llm_error`.
+5. **Same loop, better edges** — The core ReAct loop is identical to Session 13. What changed is how the system handles the cases where things go wrong. That's reliability.
+
+---
+
+## Session 14 — In-Class Demo Commands
+
+Run these in order during the live session. Each builds on the previous.
+
+### Step 1 — Test the validation layer (no API key needed)
+
+**Goal**: Show how Session 14 validates LLM outputs *before* tool dispatch.
+
+```bash
+python -c "
+from app.agents.session14.parser import parse_and_validate
+import json
+
+# Valid action
+print('=== Valid Action ===')
+print(json.dumps(parse_and_validate('{\"type\": \"action\", \"thought\": \"check\", \"tool\": \"get_policy_info\", \"input\": {\"policy_type\": \"annual_leave\"}}'), indent=2))
+
+# Invented tool — caught!
+print()
+print('=== Invented Tool ===')
+print(json.dumps(parse_and_validate('{\"type\": \"action\", \"thought\": \"check\", \"tool\": \"search_policy\", \"input\": {}}'), indent=2))
+
+# Missing argument — caught!
+print()
+print('=== Missing Argument ===')
+print(json.dumps(parse_and_validate('{\"type\": \"action\", \"thought\": \"check\", \"tool\": \"check_leave_eligibility\", \"input\": {\"employee_id\": \"EMP-1001\"}}'), indent=2))
+"
+```
+
+**Teaching point**: In Session 13, these would crash at runtime. In Session 14, they're caught before the tool is called.
+
+---
+
+### Step 2 — Compare Session 13 vs 14 on the same query
+
+**Goal**: See both agents run back-to-back. Same answer, different reliability.
+
+```bash
+python -m app.agents.session14.playground --compare
+```
+
+**Teaching point**: Point to the `termination_reason` and `total_llm_calls` — Session 14 tells you *why* it stopped and how much work it did, including retries.
+
+---
+
+### Step 3 — Demo A: Simple policy lookup
+
+**Goal**: One tool call with JSON output and validation.
+
+```bash
+python -m app.agents.session14.playground --query "What is the annual leave policy at Acme Corp?"
+```
+
+**Expected**: `FINAL ANSWER` in 2 iterations. Termination reason: `final_answer`.
+
+---
+
+### Step 4 — Demo B: Eligibility check
+
+**Goal**: Schema-validated tool call with structured inputs.
+
+```bash
+python -m app.agents.session14.playground --query "Can EMP-1001 take 3 more days of annual leave?"
+```
+
+**Expected**: `eligible: true`. Schema validation confirms `employee_id` (str) and `requested_days` (int) before dispatch.
+
+---
+
+### Step 5 — Demo C: Multi-step chain (eligibility + email)
+
+**Goal**: Two tools, conditional logic, full reliable agent loop.
+
+```bash
+python -m app.agents.session14.playground --query "Employee EMP-1002 has taken 5 days. Check if they can take 3 more days of annual leave. If eligible, draft a leave request email to their manager. The reason is a family vacation."
+```
+
+**Expected**: 3 iterations — `check_leave_eligibility` → `draft_leave_email` → `FINAL ANSWER`.
+
+---
+
+### Step 6 — Full curated demo
+
+```bash
+python -m app.agents.session14.playground
+```
+
+Runs all 3 demos with the printed upgrade comparison table at the end.
+
+---
+
+### Step 7 — Ad-hoc query (any question)
+
+```bash
+python -m app.agents.session14.playground --query "What is the paternity leave duration?"
+python -m app.agents.session14.playground --query "Can EMP-1003 take 1 more day of annual leave?"
+```
+
+Replace the query with any live audience question.
 
