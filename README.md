@@ -30,6 +30,8 @@ This session teaches you to build and reason about that retrieval system.
 | `session11_rag_evaluation`        | Session 11 | Retrieval Evaluation & Observability — RAGAS, Custom Metrics, side-by-side comparison |
 | `session13-agentic-foundations`   | Session 13 | Agentic Foundations — hand-rolled ReAct loop, tool calling, policy assistant demo |
 | `session14-agent-reliability`     | Session 14 | Agent Reliability — structured JSON outputs, validation, retry/fallback, observability |
+| `session15-multi-agent-systems`   | Session 15 | Multi-Agent Systems — Planner, Executor, Validator, Orchestrator with typed contracts |
+| `session-16`                      | Session 16 | Control Layer Part 1 — Trace Layer (step-level visibility) + Evaluation Layer (deterministic scoring) |
 
 ---
 
@@ -1961,4 +1963,567 @@ python -m app.agents.session14.playground --query "Can EMP-1003 take 1 more day 
 ```
 
 Replace the query with any live audience question.
+
+---
+
+## What's New in Session 15
+
+Session 15 is the **architectural upgrade** from a single reliable agent to a **coordinated multi-agent system**.
+
+### The Core Question
+
+Session 14 proved that one agent can validate its own outputs and retry on failure.
+But what if the *task itself* needs to be decomposed? What if step 2 depends on step 1's result?
+
+> Session 15 teaches exactly that:
+> **Task decomposition + typed agent handoffs = multi-agent architecture.**
+
+### What Changes from Session 14
+
+| Session 14 | Session 15 |
+|---|---|
+| One agent does planning + execution + validation | Four separate agents — each with ONE role |
+| Free-form tool dispatch in a loop | Explicit `Plan` with ordered `PlanStep` objects |
+| No dependency tracking between steps | `depends_on` field enforces ordering |
+| Single `result` dict returned | Typed `FinalResponse` with `executed_steps` |
+| LLM called every iteration | Zero LLM calls — full architecture visible |
+
+### Architecture Overview
+
+```
+User Query
+    │
+    ▼
+┌───────────┐    Plan     ┌────────────┐  ExecutionResult  ┌─────────────┐
+│  Planner  │ ──────────▶ │  Executor  │ ─────────────────▶ │  Validator  │
+└───────────┘             └────────────┘                    └─────────────┘
+                                                                     │
+                                                          ValidationResult
+                                                                     │
+                                                                     ▼
+                                                           ┌──────────────────┐
+                                                           │   Orchestrator   │
+                                                           │  (coordinates    │
+                                                           │   everything)    │
+                                                           └──────────────────┘
+                                                                     │
+                                                                     ▼
+                                                              FinalResponse
+```
+
+### New Modules
+
+| File | Purpose |
+|------|---------|
+| `app/agents/session15/models.py` | Typed contracts: `PlanStep`, `Plan`, `ExecutionResult`, `ValidationResult`, `FinalResponse` |
+| `app/agents/session15/planner.py` | `PlannerAgent` — rule-based query decomposition |
+| `app/agents/session15/executor.py` | `ExecutorAgent` — single-step tool dispatch |
+| `app/agents/session15/validator.py` | `ValidatorAgent` — per-tool deterministic validation |
+| `app/agents/session15/orchestrator.py` | `Orchestrator` — coordinates all agents, manages dependencies |
+| `app/agents/session15/playground.py` | CLI runner — 4 classroom demos + `--query` mode |
+
+### No New Dependencies
+
+Session 15 uses **zero new dependencies**. It reuses the 3 mock tools from `app/agents/session14/tools.py` without modification.
+
+---
+
+## Session 15 — Getting Started (Students)
+
+### Step 1 — Get the branch
+
+```bash
+git fetch origin
+git checkout session15-multi-agent-systems
+```
+
+### Step 2 — Set up your environment
+
+```bash
+python3 -m venv venv
+source venv/bin/activate        # macOS / Linux
+venv\Scripts\activate           # Windows
+pip install -r requirements.txt
+```
+
+### Step 3 — Configure your API key
+
+```bash
+cp .env.example .env
+# Add GROQ_API_KEY=gsk_...
+```
+
+> Session 15 makes **zero LLM calls** — no API key is needed for the demo.
+> The key is only required if you want to extend the Planner with an LLM later.
+
+### Step 4 — Verify imports (no API key needed)
+
+```bash
+python3 -c "from app.agents.session15 import models, planner, executor, validator, orchestrator; print('Session 15 imports OK')"
+```
+
+**Expected:**
+```
+Session 15 imports OK
+```
+
+---
+
+## Session 15 — Demo Commands
+
+### 1. Full Classroom Demo (4 curated scenarios)
+
+```bash
+python3 -m app.agents.session15.playground
+# or identically:
+python3 -m app.agents.session15.playground --demo
+```
+
+**What to watch for:**
+- `[PLAN]` — the Planner's decomposition of the query into steps
+- `[EXECUTE]` — which tool the Executor called and what it returned
+- `[VALIDATE]` — the Validator's verdict on each result
+- `[FINAL]` — the assembled FinalResponse
+
+---
+
+### 2. Policy Queries (single-step plan)
+
+```bash
+# Annual leave policy
+python3 -m app.agents.session15.playground --query "What is the annual leave policy at Acme Corp?"
+
+# Sick leave policy
+python3 -m app.agents.session15.playground --query "What is the sick leave policy?"
+
+# Maternity leave policy
+python3 -m app.agents.session15.playground --query "What is the maternity leave policy?"
+
+# Paternity leave policy
+python3 -m app.agents.session15.playground --query "What is the paternity leave policy?"
+```
+
+**Expected pattern per query:**
+```
+[PLAN] 1 step → get_policy_info
+[EXECUTE] success=True
+[VALIDATE] approved=True — Policy info for '...' is valid...
+[FINAL] success=True
+```
+
+---
+
+### 3. Eligibility Checks (single-step plan)
+
+```bash
+# EMP-1001 — 15 days taken, eligible for 3 more (0 remaining at cap)
+python3 -m app.agents.session15.playground --query "Can EMP-1001 take 3 days of annual leave?"
+
+# EMP-1002 — 5 days taken, clearly eligible
+python3 -m app.agents.session15.playground --query "Can EMP-1002 take 3 days of annual leave?"
+
+# EMP-1004 — 0 days taken, clearly eligible
+python3 -m app.agents.session15.playground --query "Can EMP-1004 take 5 days of annual leave?"
+```
+
+---
+
+### 4. Multi-Step: Eligibility + Email (two-step plan with dependency)
+
+```bash
+# EMP-1002 — ELIGIBLE → email IS drafted ✅
+python3 -m app.agents.session15.playground --query "Check whether EMP-1002 can take 3 days of annual leave and draft an email to the manager if eligible."
+
+# EMP-1003 — NOT ELIGIBLE → clean stop, email skipped ✅
+python3 -m app.agents.session15.playground --query "Check whether EMP-1003 can take 3 days of annual leave and draft an email to the manager if eligible."
+```
+
+**Expected for EMP-1003 (key teaching moment):**
+```
+[FINAL] success=True     ← system worked correctly; the answer is just "no"
+POST-RUN SUMMARY
+  ✓ step_1: check_leave_eligibility
+  ✗ step_2: draft_leave_email        ← intentionally skipped
+```
+
+> **Teaching moment:** `success=True` even though the email was not drafted.
+> The system executed correctly. The *answer* is "not eligible." That is
+> different from the system *failing*.
+
+---
+
+### Quick Reference — Session 15 All Commands
+
+```bash
+# ── Full Demo (classroom) ──────────────────────────────────────────────────
+python3 -m app.agents.session15.playground
+python3 -m app.agents.session15.playground --demo
+
+# ── Policy Queries ─────────────────────────────────────────────────────────
+python3 -m app.agents.session15.playground --query "What is the annual leave policy at Acme Corp?"
+python3 -m app.agents.session15.playground --query "What is the sick leave policy?"
+python3 -m app.agents.session15.playground --query "What is the maternity leave policy?"
+python3 -m app.agents.session15.playground --query "What is the paternity leave policy?"
+
+# ── Eligibility Checks ─────────────────────────────────────────────────────
+python3 -m app.agents.session15.playground --query "Can EMP-1001 take 3 days of annual leave?"
+python3 -m app.agents.session15.playground --query "Can EMP-1002 take 3 days of annual leave?"
+python3 -m app.agents.session15.playground --query "Can EMP-1004 take 5 days of annual leave?"
+
+# ── Multi-Step: Eligibility + Email ────────────────────────────────────────
+python3 -m app.agents.session15.playground --query "Check whether EMP-1002 can take 3 days of annual leave and draft an email to the manager if eligible."
+python3 -m app.agents.session15.playground --query "Check whether EMP-1003 can take 3 days of annual leave and draft an email to the manager if eligible."
+```
+
+---
+
+## Session 15 — Employee Reference Data
+
+| ID | Name | Manager | Leave Taken | Cap | Remaining |
+|----|------|---------|-------------|-----|-----------|
+| EMP-1001 | Alice Sharma | Sarah Chen | 15 days | 18 | 3 days |
+| EMP-1002 | Bob Meyers | Sarah Chen | 5 days | 18 | 13 days |
+| EMP-1003 | Priya Nair | James Wright | 18 days | 18 | **0 days (at cap)** |
+| EMP-1004 | Carlos Mendez | James Wright | 0 days | 18 | 18 days |
+
+---
+
+## Session 15 — Key Takeaways for Students
+
+1. **Role separation** — each agent has ONE bounded responsibility: Planner plans, Executor executes, Validator validates, Orchestrator coordinates.
+2. **Typed contracts** — agents exchange `Plan`, `ExecutionResult`, `ValidationResult` — not raw strings or dicts. Strong typing at every boundary.
+3. **Dependencies are explicit** — `depends_on` in `PlanStep` means the Orchestrator can skip downstream steps cleanly when an upstream step fails.
+4. **Zero LLM calls** — the entire architecture runs deterministically. A comment in `planner.py` shows exactly where to plug an LLM planner in.
+5. **Extensibility** — adding a new agent (e.g., `SummarizationAgent`) requires one new file and one new line in the Orchestrator.
+
+---
+
+## What's New in Session 16
+
+Session 16 adds the **Control Layer (Part 1)** on top of Session 15.
+Two new layers are added: **Trace** and **Evaluation**.
+
+### The Core Question
+
+Session 15 proved the multi-agent pipeline works. But how do we *know* each step
+produced a good output? How do we *see* exactly what flowed in and out?
+
+> Session 16 teaches exactly that:
+> **Before you can control a system, you must be able to observe it.**
+
+### What Changes from Session 15
+
+| Session 15 | Session 16 (adds) |
+|---|---|
+| Planner / Executor / Validator / Orchestrator | Everything from S15 — unchanged |
+| `FinalResponse` returned at end | `(FinalResponse, ExecutionTrace)` tuple returned |
+| No per-step visibility after the run | `ExecutionTrace` — full record of every step |
+| No scoring of individual steps | `Evaluator` — deterministic score + feedback per step |
+| Inline `[EXECUTE]` / `[VALIDATE]` logs | + `[TRACE]` and `[EVAL]` tags printed during execution |
+| Post-run summary table | + `★ STEP TRACE SUMMARY` and `★ EVALUATION SUMMARY` tables |
+
+### Session 15 Code Untouched
+
+Session 16 lives entirely in `app/agents/session16/`.
+All Session 15 files remain byte-for-byte identical.
+`session16/models.py` re-imports Session 15 models via `from app.agents.session15.models import ...`.
+
+### New Modules
+
+| File | Purpose |
+|------|---------|
+| `app/agents/session16/models.py` | Re-exports S15 models + adds `StepTrace`, `ExecutionTrace` |
+| `app/agents/session16/evaluation.py` | `StepEvaluation` + `Evaluator` (3 deterministic scoring rules) |
+| `app/agents/session16/orchestrator.py` | Wraps each executor call with trace capture; calls `Evaluator`; returns `(FinalResponse, ExecutionTrace)` |
+| `app/agents/session16/playground.py` | Unpacks the tuple; prints `★ STEP TRACE SUMMARY` and `★ EVALUATION SUMMARY` |
+
+### Evaluator Scoring Rules
+
+| Condition | `is_successful` | `score` | Feedback |
+|-----------|-----------------|---------|----------|
+| `output_data` is `None` | `False` | `0.0` | "No output produced" |
+| `output_data` is `{}` (empty dict) | `False` | `0.2` | "Empty output" |
+| `output_data` has data | `True` | `1.0` | "Output present and non-empty" |
+
+### Console output tags (what's new ★)
+
+```
+[PLAN]     → what the Planner decomposed the query into          (unchanged)
+[EXECUTE]  → which tool the Executor called and what it returned (unchanged)
+[TRACE] ★  → input, output, and status captured for the step     (NEW)
+[EVAL]  ★  → deterministic score + feedback for the step         (NEW)
+[VALIDATE] → what the Validator approved or rejected             (unchanged)
+[FINAL]    → the assembled result                                (unchanged)
+
+After each run:
+★ STEP TRACE SUMMARY   → clean table of all step inputs/outputs/statuses
+★ EVALUATION SUMMARY   → score and feedback for every step
+```
+
+---
+
+## Session 16 — Getting Started (Students)
+
+### Step 1 — Get the branch
+
+```bash
+git fetch origin
+git checkout session-16
+```
+
+### Step 2 — Set up your environment
+
+```bash
+python3 -m venv venv
+source venv/bin/activate        # macOS / Linux
+venv\Scripts\activate           # Windows
+pip install -r requirements.txt
+```
+
+### Step 3 — Configure your API key
+
+```bash
+cp .env.example .env
+# Add GROQ_API_KEY=gsk_...
+```
+
+> Session 16 makes **zero LLM calls** — no API key is needed to run the full demo.
+
+### Step 4 — Verify imports (no API key needed)
+
+```bash
+python3 -c "
+from app.agents.session16.models import StepTrace, ExecutionTrace
+from app.agents.session16.evaluation import Evaluator
+from app.agents.session16.orchestrator import Orchestrator
+print('Session 16 imports OK')
+"
+```
+
+**Expected:**
+```
+Session 16 imports OK
+```
+
+### Step 5 — Smoke-test the Evaluator rules (no API key needed)
+
+```bash
+python3 -c "
+from app.agents.session16.evaluation import Evaluator
+from app.agents.session16.models import StepTrace
+
+ev = Evaluator()
+
+t1 = StepTrace(step_id='step_1', input_data={'x': 1}, output_data=None, status='failed', error='boom')
+print('Rule 1 (None output)  score:', ev.evaluate_step(t1).score)   # 0.0
+
+t2 = StepTrace(step_id='step_2', input_data={'x': 1}, output_data={}, status='success')
+print('Rule 2 (empty output) score:', ev.evaluate_step(t2).score)   # 0.2
+
+t3 = StepTrace(step_id='step_3', input_data={'x': 1}, output_data={'result': 'ok'}, status='success')
+print('Rule 3 (data output)  score:', ev.evaluate_step(t3).score)   # 1.0
+"
+```
+
+**Expected:**
+```
+Rule 1 (None output)  score: 0.0
+Rule 2 (empty output) score: 0.2
+Rule 3 (data output)  score: 1.0
+```
+
+---
+
+## Session 16 — Demo Commands
+
+### 1. Full Classroom Demo (4 curated scenarios)
+
+```bash
+python3 -m app.agents.session16.playground
+# or identically:
+python3 -m app.agents.session16.playground --demo
+```
+
+**What to watch for:**
+- `[TRACE] ★` — input captured + output captured per step (inline, as they happen)
+- `[EVAL] ★` — score and feedback per step (inline)
+- `★ STEP TRACE SUMMARY` — clean post-run table of all steps
+- `★ EVALUATION SUMMARY` — score table at a glance
+
+---
+
+### 2. Policy Queries (single-step — trace + eval visible)
+
+```bash
+# Annual leave policy
+python3 -m app.agents.session16.playground --query "What is the annual leave policy at Acme Corp?"
+
+# Sick leave policy
+python3 -m app.agents.session16.playground --query "What is the sick leave policy?"
+
+# Maternity leave policy
+python3 -m app.agents.session16.playground --query "What is the maternity leave policy?"
+
+# Paternity leave policy
+python3 -m app.agents.session16.playground --query "What is the paternity leave policy?"
+```
+
+**Expected evaluation output per query:**
+```
+★ EVALUATION SUMMARY
+─────────────────────────────────────────────────────────────────────
+  Step ID              Success    Score    Feedback
+  ──────────────────── ───────── ─────── ──────────────────────────────
+  step_1               ✓ True    1.0     Output present and non-empty...
+```
+
+---
+
+### 3. Eligibility Checks (single-step — score should be 1.0)
+
+```bash
+# EMP-1001 — eligible
+python3 -m app.agents.session16.playground --query "Can EMP-1001 take 3 days of annual leave?"
+
+# EMP-1002 — eligible
+python3 -m app.agents.session16.playground --query "Can EMP-1002 take 3 days of annual leave?"
+
+# EMP-1004 — eligible
+python3 -m app.agents.session16.playground --query "Can EMP-1004 take 5 days of annual leave?"
+```
+
+---
+
+### 4. Multi-Step: Eligibility + Email (two steps traced + evaluated independently)
+
+```bash
+# EMP-1002 — ELIGIBLE → both steps traced, both scored 1.0 ✅
+python3 -m app.agents.session16.playground --query "Check whether EMP-1002 can take 3 days of annual leave and draft an email to the manager if eligible."
+
+# EMP-1003 — NOT ELIGIBLE → step_1 scored 1.0, step_2 traced as None (score 0.0) ✅
+python3 -m app.agents.session16.playground --query "Check whether EMP-1003 can take 3 days of annual leave and draft an email to the manager if eligible."
+```
+
+**Expected STEP TRACE SUMMARY for EMP-1003:**
+```
+★ STEP TRACE SUMMARY
+──────────────────────────────────────────────────────────────────────
+  Step 1: step_1
+    Input  : {'employee_id': 'EMP-1003', 'requested_days': 3}
+    Output : {'eligible': False, 'employee_name': 'Priya Nair', ...}
+    Status : ✓ success
+
+★ EVALUATION SUMMARY
+──────────────────────────────────────────────────────────────────────
+  step_1               ✓ True    1.0     Output present and non-empty...
+```
+
+> **Teaching moment:** The skipped step is traced as `output_data=None` →
+> Evaluator scores it `0.0`. Students can see exactly why: the email was
+> never drafted because EMP-1003 was not eligible. The **score tells you
+> the WHY**, not just the outcome.
+
+---
+
+### Quick Reference — Session 16 All Commands
+
+```bash
+# ── Full Demo (classroom) ──────────────────────────────────────────────────
+python3 -m app.agents.session16.playground
+python3 -m app.agents.session16.playground --demo
+
+# ── Policy Queries ─────────────────────────────────────────────────────────
+python3 -m app.agents.session16.playground --query "What is the annual leave policy at Acme Corp?"
+python3 -m app.agents.session16.playground --query "What is the sick leave policy?"
+python3 -m app.agents.session16.playground --query "What is the maternity leave policy?"
+python3 -m app.agents.session16.playground --query "What is the paternity leave policy?"
+
+# ── Eligibility Checks ─────────────────────────────────────────────────────
+python3 -m app.agents.session16.playground --query "Can EMP-1001 take 3 days of annual leave?"
+python3 -m app.agents.session16.playground --query "Can EMP-1002 take 3 days of annual leave?"
+python3 -m app.agents.session16.playground --query "Can EMP-1004 take 5 days of annual leave?"
+
+# ── Multi-Step: Eligibility + Email ────────────────────────────────────────
+python3 -m app.agents.session16.playground --query "Check whether EMP-1002 can take 3 days of annual leave and draft an email to the manager if eligible."
+python3 -m app.agents.session16.playground --query "Check whether EMP-1003 can take 3 days of annual leave and draft an email to the manager if eligible."
+```
+
+---
+
+## Session 16 — Architecture Diagram
+
+```
+User Query
+    │
+    ▼
+┌────────────────────────────────────────────────────────────────┐
+│               Session 16 Orchestrator.run()                    │
+│                                                                │
+│  ┌──────────────┐                                              │
+│  │ PlannerAgent │ → Plan (unchanged from S15)                  │
+│  └──────────────┘                                              │
+│                                                                │
+│  For each step:                                                │
+│  ┌───────────────────────────────────────────────────────┐     │
+│  │  ★ Capture input_data                                 │     │
+│  │  → ExecutorAgent.execute() → ExecutionResult          │     │
+│  │  ★ Capture output_data / error → StepTrace            │     │
+│  │  ★ Evaluator.evaluate_step(trace) → StepEvaluation    │     │
+│  │  → ValidatorAgent.validate() → ValidationResult       │     │
+│  └───────────────────────────────────────────────────────┘     │
+│                                                                │
+│  Returns: (FinalResponse, ExecutionTrace)  ★                  │
+└────────────────────────────────────────────────────────────────┘
+         │                        │
+         ▼                        ▼
+   FinalResponse           ExecutionTrace
+   (same as S15)           list[StepTrace]
+                                  │
+                                  ▼
+                        Evaluator (in playground)
+                        → STEP TRACE SUMMARY
+                        → EVALUATION SUMMARY
+```
+
+---
+
+## Session 16 — Key Takeaways for Students
+
+1. **Observe before you control** — You cannot build reliable control logic without first seeing exactly what each step produced. Session 16 is the observation layer.
+2. **Trace wraps the executor** — `StepTrace` is built BY the Orchestrator AROUND the Executor call. The Executor itself is untouched.
+3. **Evaluator is stateless** — same input always produces the same score. No LLM, no randomness.
+4. **No control actions yet** — evaluations are logged and printed but do NOT affect the execution path. Session 17 adds retry/skip/replan decisions driven by these scores.
+5. **Return shape changed** — `run()` now returns `(FinalResponse, ExecutionTrace)`. This is the only API change from Session 15.
+6. **Agents are STILL stateless** — no memory was added to any agent. The Orchestrator owns all state, scoped to one `run()` call.
+
+---
+
+## Session 16 — Common Issues
+
+| Issue | Cause | Fix |
+|-------|-------|-----|
+| `ModuleNotFoundError: app.agents.session16` | Running from wrong directory | Always run from repo root: `cd genai-fastapi-backend` |
+| `ModuleNotFoundError: app.agents.session15` | Session 15 not in working tree | `git checkout session-16` — it includes S15 files |
+| Import error on `session16.models` | Wrong Python version | Use `python3` (not `python`) |
+| `GROQ_API_KEY is not set` | `.env` not configured | Not needed for demos — only needed if extending to LLM planner |
+
+---
+
+## Session Progression Summary
+
+```
+Session 13 → Minimal ReAct loop (single agent, free-text parsing)
+Session 14 → Reliable agent (structured JSON, validation, retry, observability)
+Session 15 → Multi-agent system (Planner + Executor + Validator + Orchestrator)
+Session 16 → Control Layer Part 1 (Trace + Evaluation — observe before controlling)
+```
+
+| | Session 13 | Session 14 | Session 15 | Session 16 |
+|---|---|---|---|---|
+| **Agents** | 1 | 1 (upgraded) | 4 (coordinated) | 4 + Evaluator |
+| **Trace** | None | None | None | Per-step `StepTrace` |
+| **Evaluation** | None | None | None | Deterministic score |
+| **Control actions** | Retry (basic) | Retry (bounded) | None | None (observe only) |
+| **Return shape** | `result` dict | `result` dict | `FinalResponse` | `(FinalResponse, ExecutionTrace)` |
+| **LLM calls** | Every step | Every step | Zero | Zero |
 
