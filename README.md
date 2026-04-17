@@ -32,6 +32,7 @@ This session teaches you to build and reason about that retrieval system.
 | `session14-agent-reliability`     | Session 14 | Agent Reliability — structured JSON outputs, validation, retry/fallback, observability |
 | `session15-multi-agent-systems`   | Session 15 | Multi-Agent Systems — Planner, Executor, Validator, Orchestrator with typed contracts |
 | `session-16`                      | Session 16 | Control Layer Part 1 — Trace Layer (step-level visibility) + Evaluation Layer (deterministic scoring) |
+| `session-17-adaptive-systems`     | Session 17 | Control Layer Part 2 — Execution Memory + Deterministic Control Policy (adaptive retries, skips, stops) |
 
 ---
 
@@ -2527,3 +2528,55 @@ Session 16 → Control Layer Part 1 (Trace + Evaluation — observe before contr
 | **Return shape** | `result` dict | `result` dict | `FinalResponse` | `(FinalResponse, ExecutionTrace)` |
 | **LLM calls** | Every step | Every step | Zero | Zero |
 
+---
+
+## What's New in Session 17
+
+Session 17 completes the Control Layer by adding the **Execution Memory** and **Adaptive System Control Loop**.
+
+### The Core Problem
+
+Session 16 gave us observability — we can see if a step failed and accurately score the failure deterministically. However, we did nothing about it. If the tool returned an empty payload, the Orchestrator threw its hands up. 
+
+> Session 17 completes the closed loop:
+> **Plan → Execute → Trace → Evaluate → Control → Continue**
+
+### What Changes from Session 16
+
+| Session 16 | Session 17 |
+|---|---|
+| Evaluate failures but take no automated action. | Map evaluations and memory history to actionable decisions (`retry | skip | stop | continue`). |
+| System gives up or halts linearly upon failures. | Deterministic control dynamically recovers through retry thresholds and skipping. |
+| Trace logs are recorded but not used to shape flow. | Orchestrator maintains an internal `ExecutionMemory` context spanning retries. |
+
+### New Modules
+
+| File | Purpose |
+|------|---------|
+| `app/agents/session17/memory.py` | `ExecutionMemory` — contextual step tracking for failure metrics and attempt logs |
+| `app/agents/session17/control.py` | Evaluates into a `ControlDecision` object |
+| `app/agents/session17/policy.py` | `control_policy()` — maps step evaluations & retry records into a rigid deterministic logic gate |
+| `app/agents/session17/orchestrator.py` | Now drives the workflow using an inner \`while\` loop powered by control conditions |
+| `app/agents/session17/playground.py` | Monkey-patches broken mock behaviors to forcefully trigger Soft Failures (Retries), Max Retries (Skips), and Crashes (Stops) |
+
+---
+
+## Session 17 — Demo Commands
+
+Run these to explore the three core adaptive execution scenarios. No API keys are required for this pure Python agent loop.
+
+### 1. Full Adaptive Classroom Demonstrations
+
+```bash
+python3 -m app.agents.session17.playground --demo
+```
+This single command runs all three targeted demos back to back:
+1. **DEMO 1 (Retry on Soft Failure)**: Simulates a recoverable flaky tool that fails on try 1, correctly issues a `RETRY`, and succeeds on try 2 without breaking the pipeline.
+2. **DEMO 2 (Skip on Max Retries)**: Simulates a tool continuously failing over the arbitrary `max_retries` threshold, forcing the agent sequence to strategically `SKIP` execution.
+3. **DEMO 3 (Stop on Critical Crashes)**: Simulates a hard critical malfunction within a tool logic yielding immediate disruption, a score of `0.0`, and total `STOP` shutdown.
+
+### 2. Ad-hoc Exploration
+You can run a normal path similar to past sessions using standard arguments.
+```bash
+python3 -m app.agents.session17.playground --query "What is the annual leave policy?"
+```
