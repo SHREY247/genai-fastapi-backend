@@ -2412,121 +2412,27 @@ python3 -m app.agents.session16.playground --query "Check whether EMP-1003 can t
   Step 1: step_1
     Input  : {'employee_id': 'EMP-1003', 'requested_days': 3}
     Output : {'eligible': False, 'employee_name': 'Priya Nair', ...}
-    Status : ✓ success
-
-★ EVALUATION SUMMARY
-──────────────────────────────────────────────────────────────────────
-  step_1               ✓ True    1.0     Output present and non-empty...
-```
-
-> **Teaching moment:** The skipped step is traced as `output_data=None` →
-> Evaluator scores it `0.0`. Students can see exactly why: the email was
-> never drafted because EMP-1003 was not eligible. The **score tells you
-> the WHY**, not just the outcome.
-
----
-
-### Quick Reference — Session 16 All Commands
-
-```bash
-# ── Full Demo (classroom) ──────────────────────────────────────────────────
-python3 -m app.agents.session16.playground
-python3 -m app.agents.session16.playground --demo
-
-# ── Policy Queries ─────────────────────────────────────────────────────────
-python3 -m app.agents.session16.playground --query "What is the annual leave policy at Acme Corp?"
-python3 -m app.agents.session16.playground --query "What is the sick leave policy?"
-python3 -m app.agents.session16.playground --query "What is the maternity leave policy?"
-python3 -m app.agents.session16.playground --query "What is the paternity leave policy?"
-
-# ── Eligibility Checks ─────────────────────────────────────────────────────
-python3 -m app.agents.session16.playground --query "Can EMP-1001 take 3 days of annual leave?"
-python3 -m app.agents.session16.playground --query "Can EMP-1002 take 3 days of annual leave?"
-python3 -m app.agents.session16.playground --query "Can EMP-1004 take 5 days of annual leave?"
-
-# ── Multi-Step: Eligibility + Email ────────────────────────────────────────
-python3 -m app.agents.session16.playground --query "Check whether EMP-1002 can take 3 days of annual leave and draft an email to the manager if eligible."
-python3 -m app.agents.session16.playground --query "Check whether EMP-1003 can take 3 days of annual leave and draft an email to the manager if eligible."
-```
-
----
-
-## Session 16 — Architecture Diagram
-
-```
-User Query
-    │
-    ▼
-┌────────────────────────────────────────────────────────────────┐
-│               Session 16 Orchestrator.run()                    │
-│                                                                │
-│  ┌──────────────┐                                              │
-│  │ PlannerAgent │ → Plan (unchanged from S15)                  │
-│  └──────────────┘                                              │
-│                                                                │
-│  For each step:                                                │
-│  ┌───────────────────────────────────────────────────────┐     │
-│  │  ★ Capture input_data                                 │     │
-│  │  → ExecutorAgent.execute() → ExecutionResult          │     │
-│  │  ★ Capture output_data / error → StepTrace            │     │
-│  │  ★ Evaluator.evaluate_step(trace) → StepEvaluation    │     │
-│  │  → ValidatorAgent.validate() → ValidationResult       │     │
-│  └───────────────────────────────────────────────────────┘     │
-│                                                                │
-│  Returns: (FinalResponse, ExecutionTrace)  ★                  │
-└────────────────────────────────────────────────────────────────┘
-         │                        │
-         ▼                        ▼
-   FinalResponse           ExecutionTrace
-   (same as S15)           list[StepTrace]
-                                  │
-                                  ▼
-                        Evaluator (in playground)
-                        → STEP TRACE SUMMARY
-                        → EVALUATION SUMMARY
-```
-
----
-
-## Session 16 — Key Takeaways for Students
-
-1. **Observe before you control** — You cannot build reliable control logic without first seeing exactly what each step produced. Session 16 is the observation layer.
-2. **Trace wraps the executor** — `StepTrace` is built BY the Orchestrator AROUND the Executor call. The Executor itself is untouched.
-3. **Evaluator is stateless** — same input always produces the same score. No LLM, no randomness.
-4. **No control actions yet** — evaluations are logged and printed but do NOT affect the execution path. Session 17 adds retry/skip/replan decisions driven by these scores.
-5. **Return shape changed** — `run()` now returns `(FinalResponse, ExecutionTrace)`. This is the only API change from Session 15.
-6. **Agents are STILL stateless** — no memory was added to any agent. The Orchestrator owns all state, scoped to one `run()` call.
-
----
-
-## Session 16 — Common Issues
-
-| Issue | Cause | Fix |
-|-------|-------|-----|
-| `ModuleNotFoundError: app.agents.session16` | Running from wrong directory | Always run from repo root: `cd genai-fastapi-backend` |
-| `ModuleNotFoundError: app.agents.session15` | Session 15 not in working tree | `git checkout session-16` — it includes S15 files |
-| Import error on `session16.models` | Wrong Python version | Use `python3` (not `python`) |
-| `GROQ_API_KEY is not set` | `.env` not configured | Not needed for demos — only needed if extending to LLM planner |
-
----
-
-## Session Progression Summary
+   ## Session Progression Summary
 
 ```
 Session 13 → Minimal ReAct loop (single agent, free-text parsing)
 Session 14 → Reliable agent (structured JSON, validation, retry, observability)
 Session 15 → Multi-agent system (Planner + Executor + Validator + Orchestrator)
 Session 16 → Control Layer Part 1 (Trace + Evaluation — observe before controlling)
+Session 17 → Control Layer Part 2 (Execution Memory + Adaptive Control: retry / skip / stop)
+Session 18 → Plan-Level Intelligence (Plan Validity + Failure Propagation + Replanning)
 ```
 
-| | Session 13 | Session 14 | Session 15 | Session 16 |
-|---|---|---|---|---|
-| **Agents** | 1 | 1 (upgraded) | 4 (coordinated) | 4 + Evaluator |
-| **Trace** | None | None | None | Per-step `StepTrace` |
-| **Evaluation** | None | None | None | Deterministic score |
-| **Control actions** | Retry (basic) | Retry (bounded) | None | None (observe only) |
-| **Return shape** | `result` dict | `result` dict | `FinalResponse` | `(FinalResponse, ExecutionTrace)` |
-| **LLM calls** | Every step | Every step | Zero | Zero |
+| | Session 13 | Session 14 | Session 15 | Session 16 | Session 17 | Session 18 |
+|---|---|---|---|---|---|---|
+| **Agents** | 1 | 1 (upgraded) | 4 (coordinated) | 4 + Evaluator | 4 + Evaluator + Memory | 4 + PlanEvaluator + ReplanEngine |
+| **Trace** | None | None | None | Per-step `StepTrace` | Per-step `StepTrace` | Per-step + plan-level trace |
+| **Evaluation** | None | None | None | Deterministic score | Deterministic score | Step score + Plan validity |
+| **Control actions** | Retry (basic) | Retry (bounded) | None | None (observe only) | retry / skip / stop | + local_replan / branch_replan / full_replan |
+| **Memory** | None | None | None | None | Per-step retries & evals | + replan count, history, plan hashes |
+| **Loop safety** | None | None | None | None | None | Plan hash loop guard |
+| **Return shape** | `result` dict | `result` dict | `FinalResponse` | `(FinalResponse, ExecutionTrace)` | `(FinalResponse, ExecutionTrace)` | `RunResult` (full trace + memory) |
+| **LLM calls** | Every step | Every step | Zero | Zero | Zero | Zero |
 
 ---
 
@@ -2552,7 +2458,7 @@ Session 16 gave us observability — we can see if a step failed and accurately 
 ### New Modules
 
 | File | Purpose |
-|------|---------|
+|------|---------| 
 | `app/agents/session17/memory.py` | `ExecutionMemory` — contextual step tracking for failure metrics and attempt logs |
 | `app/agents/session17/control.py` | Evaluates into a `ControlDecision` object |
 | `app/agents/session17/policy.py` | `control_policy()` — maps step evaluations & retry records into a rigid deterministic logic gate |
@@ -2580,3 +2486,243 @@ You can run a normal path similar to past sessions using standard arguments.
 ```bash
 python3 -m app.agents.session17.playground --query "What is the annual leave policy?"
 ```
+
+---
+
+## Session Progression Summary
+
+```
+Session 13 → Minimal ReAct loop (single agent, free-text parsing)
+Session 14 → Reliable agent (structured JSON, validation, retry, observability)
+Session 15 → Multi-agent system (Planner + Executor + Validator + Orchestrator)
+Session 16 → Control Layer Part 1 (Trace + Evaluation — observe before controlling)
+Session 17 → Control Layer Part 2 (Execution Memory + Adaptive Control: retry / skip / stop)
+Session 18 → Plan-Level Intelligence (Plan Validity + Failure Propagation + Replanning)
+```
+
+| | Session 17 | Session 18 |
+|---|---|---|
+| **Control levels** | 1 (step) | 3 (system / plan / step) |
+| **After failure** | retry / skip / stop | + local_replan / branch_replan / full_replan |
+| **Memory** | Per-step retries & evals | + replan count, history, plan hashes |
+| **Loop safety** | None | Plan hash loop guard |
+| **Evaluation** | Step score only | Step score + Plan validity |
+| **LLM calls** | Zero | Zero |
+
+---
+
+## What's New in Session 18
+
+Session 18 upgrades the agent from **step-level intelligence** to **plan-level intelligence**.
+
+> **A failed step does not equal an invalid plan. A successful step does not equal a valid plan.**
+
+Session 17 can retry/skip/stop on individual step outcomes — but it has no concept of plan-wide validity. A step can succeed yet leave the plan broken (e.g., a scraper returns HTML with no pricing data). Conversely, a step can fail without invalidating the goal (e.g., a transient timeout — just retry it, don't replan).
+
+### New Execution Loop
+
+```
+Session 17: Plan → Execute → Trace → Evaluate → Control → Continue
+Session 18: Plan → Execute → Trace → Evaluate Step → Update Memory
+                → Evaluate Plan → Decide (3-level) → Replan if needed → Continue
+```
+
+### What Changes from Session 17
+
+| Session 17 | Session 18 |
+|---|---|
+| 1 control level (step only) | 3 control levels: system → plan → step |
+| retry / skip / stop | Also: `local_replan` / `branch_replan` / `full_replan` |
+| No plan validity check | `PlanEvaluator` runs after every step |
+| No replanning | `ReplanEngine` with 3 types + fallback catalogue |
+| No loop prevention | MD5 plan hash loop guard |
+
+### Session 17 Code Untouched
+
+Session 18 is a completely new package under `app/agents/session18/`. Nothing in session17/ changes.
+
+### New Modules
+
+| File | Purpose |
+|------|---------|
+| `app/agents/session18/models.py` | `PlanEvaluation`, `PlanState`, `PlanRevision`, `ReplanDecision` |
+| `app/agents/session18/planner.py` | 4 scenario plan templates (no LLM) |
+| `app/agents/session18/executor.py` | Injectable `TOOL_REGISTRY` for scenario isolation |
+| `app/agents/session18/evaluator.py` | Extended step evaluator — new `score=0.5` strategy failure band |
+| `app/agents/session18/memory.py` | Extended `ExecutionMemory` — replan tracking + loop detection |
+| `app/agents/session18/plan_evaluator.py` | `PlanEvaluator` — 4 deterministic rules |
+| `app/agents/session18/control.py` | 3-level control hierarchy |
+| `app/agents/session18/replan_engine.py` | `ReplanEngine` — local / branch / full replan |
+| `app/agents/session18/orchestrator.py` | 8-step execution loop |
+| `app/agents/session18/scenarios.py` | 4 deterministic teaching scenarios with mock tools |
+| `app/agents/session18/playground.py` | CLI runner with `--scenario` flag |
+| `app/agents/session18/README.md` | Detailed architecture notes |
+
+---
+
+## Session 18 — Getting Started (Students)
+
+### Prerequisites
+
+- Python 3.10+
+- **No API keys needed** — fully deterministic, zero LLM calls
+- No new pip packages required
+
+### Step 1 — Switch to the Session 18 branch
+
+```bash
+git fetch
+git checkout session-18-plan-validity-replanning
+```
+
+### Step 2 — Sanity check
+
+```bash
+python3 -m app.agents.session18.playground --scenario transient_timeout
+```
+
+If you see `[EXECUTE]`, `[STEP EVAL]`, `[PLAN EVAL]`, and `[CONTROL]` blocks in the output, you are ready to go.
+
+---
+
+## Session 18 — Demo Commands
+
+No API keys required. All scenarios are fully deterministic — identical output on every run.
+
+### Run All Four Scenarios (Recommended First Run)
+
+```bash
+python3 -m app.agents.session18.playground
+```
+
+Runs all four teaching scenarios back-to-back. Best for a classroom overview.
+
+---
+
+### Individual Scenario Demos
+
+#### Scenario 1 — Missing Prerequisite (Full Replan)
+
+```bash
+python3 -m app.agents.session18.playground --scenario customer_missing
+```
+
+**What happens:** Customer `CUST-404` not in CRM → `score=0.0` → PlanEvaluator Rule 1 fires (critical failure + downstream deps blocked) → `full_replan` triggered → system tries an archive data source.
+
+**Key teaching moment:** "The plan evaluator detected a critical failure AND saw that two downstream steps depended on its output. That is why it requested a full replan — not just a retry."
+
+**Look for in output:**
+```
+[STEP EVAL]  score=0.0  | Domain error: Customer 'CUST-404' not found
+[PLAN EVAL] ✗ INVALID   | Rule 1: critical failure, downstream steps blocked
+[CONTROL]   action=FULL_REPLAN
+[REPLAN]    Triggering full_replan at 'step_1'
+```
+
+---
+
+#### Scenario 2 — Transient Failure (Retry, Not Replan)
+
+```bash
+python3 -m app.agents.session18.playground --scenario transient_timeout
+```
+
+**What happens:** PDF loader times out on first call (returns `{}`), `score=0.2` → PlanEvaluator Rule 4: looks transient, no replan needed → step-level retry → succeeds on second attempt.
+
+**Key teaching moment:** "The plan was evaluated as VALID even though the step failed. That is the distinction — step failure does not equal plan failure."
+
+**Look for:**
+```
+[STEP EVAL]  score=0.2  | Empty output — soft failure (retry eligible)
+[PLAN EVAL] ✓ VALID     | Rule 4: looks transient. Step retry may recover it.
+[CONTROL]   action=RETRY
+[STEP EVAL]  score=1.0  | Output present. Step succeeded.   <- on retry
+Status: SUCCESS | Replan count: 0
+```
+
+---
+
+#### Scenario 3 — Strategy Failure (Branch Replan)
+
+```bash
+python3 -m app.agents.session18.playground --scenario strategy_failure
+```
+
+**What happens:** Web scraper runs and returns `{"complete": False, "prices": []}` → `score=0.5` (new band: tool ran but output is strategically useless) → PlanEvaluator Rule 3 fires → `branch_replan` replaces scraping steps with API-based steps → SUCCESS.
+
+**Key teaching moment:** "score=0.5 is new in Session 18. It means the tool ran fine but the output is strategically unusable. That is a different signal from a crash (0.0) or a timeout empty (0.2)."
+
+**Look for:**
+```
+[STEP EVAL]  score=0.5  | Incomplete output — strategy signal (complete=False)
+[PLAN EVAL] ✗ INVALID   | Rule 3: strategy failure — branch replan required
+[CONTROL]   action=BRANCH_REPLAN
+[REPLAN]    Triggering branch_replan at 'step_2'
+Status: SUCCESS | Replan count: 1
+```
+
+---
+
+#### Scenario 4 — Infinite Replan Trap (Loop Guard)
+
+```bash
+python3 -m app.agents.session18.playground --scenario replan_loop
+```
+
+**What happens:** Calendar service permanently down → `full_replan` → backup calendar also down → second `full_replan` → same plan hash produced again → **loop guard fires** → clean stop.
+
+**Key teaching moment:** "Without plan hash comparison, the system would loop forever: replan → same plan → fail → replan → same plan → ..."
+
+**Look for:**
+```
+[CONTROL]   action=FULL_REPLAN          <- attempt 1
+[REPLAN]    Triggering full_replan
+[CONTROL]   action=FULL_REPLAN          <- attempt 2
+[REPLAN]    Triggering full_replan
+[LOOP GUARD] New plan identical to previous — stopping to prevent infinite loop
+Status: FAILED | Replan count: 2
+```
+
+---
+
+### Quick Reference — Session 18 All Commands
+
+```bash
+# Switch to the correct branch
+git checkout session-18-plan-validity-replanning
+
+# Sanity check (no replan triggered — good for verifying setup)
+python3 -m app.agents.session18.playground --scenario transient_timeout
+
+# All 4 scenarios at once
+python3 -m app.agents.session18.playground
+
+# Individual scenarios
+python3 -m app.agents.session18.playground --scenario customer_missing
+python3 -m app.agents.session18.playground --scenario transient_timeout
+python3 -m app.agents.session18.playground --scenario strategy_failure
+python3 -m app.agents.session18.playground --scenario replan_loop
+```
+
+---
+
+## Session 18 — Key Takeaways for Students
+
+1. **Step success does not equal plan validity** — a tool can return data that breaks the plan's strategy.
+2. **Three control levels** — system stop overrides plan replan which overrides step retry/skip.
+3. **Replan scope matters** — transient timeout = retry. Broken strategy = branch replan. Catastrophic failure = full replan.
+4. **score=0.5 is a new signal** — "tool ran, output is strategically unusable." Distinct from crash (0.0) or transient empty (0.2).
+5. **Loop guards are essential** — without plan hash comparison, a broken environment triggers infinite replanning.
+6. **Everything is deterministic** — every decision traces to an explicit rule. No black-box LLM behaviour in the control layer.
+
+---
+
+## Session 18 — Common Issues
+
+| Issue | Fix |
+|-------|-----|
+| `ModuleNotFoundError: No module named 'app.agents.session18'` | Run `git checkout session-18-plan-validity-replanning` from the repo root |
+| `Error: unknown scenario 'X'` | Valid values: `customer_missing`, `transient_timeout`, `strategy_failure`, `replan_loop` |
+| `Command 'python' not found` | Use `python3 -m app.agents.session18.playground ...` |
+| Output looks different from expected | Session 18 is deterministic — check for local changes with `git status` |
+| No `[REPLAN]` lines appearing | Only `customer_missing`, `strategy_failure`, and `replan_loop` trigger replans. `transient_timeout` only retries. |
