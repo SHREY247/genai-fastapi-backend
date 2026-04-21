@@ -330,9 +330,44 @@ class Orchestrator:
                 prior_results.clear()
                 continue
 
-        # ── Loop exited normally — all steps processed ─────────────
+        # ── Loop exited normally — determine if the goal was actually achieved ──
+        #
+        # Teaching point:
+        #   "All steps processed" does NOT mean "goal achieved."
+        #   If every meaningful step was skipped or failed, the run
+        #   is a failure even though the loop completed.
+        #
+        #   Example: if step_1 is skipped and step_2/step_3 were blocked
+        #   by dependency checks, the loop exits normally but the goal
+        #   was never achieved.
+        #
+        # Rule: success = at least one step actually succeeded AND
+        #        no steps that produced the final deliverable were skipped.
+        #
+        any_succeeded = any(
+            t.status == "success" for t in execution_trace.steps
+        )
+        all_failed_or_skipped = all(
+            t.status != "success" for t in execution_trace.steps
+        )
+
+        if all_failed_or_skipped:
+            _divider("═")
+            _section("DONE", "All steps processed — but none succeeded. Goal not achieved.")
+            _divider("═")
+            return RunResult(
+                success=False,
+                goal=plan.user_query,
+                final_plan=plan,
+                execution_trace=execution_trace,
+                memory=memory,
+                final_output=last_successful_output,
+                stop_reason="All steps were skipped or failed. Goal was not achieved.",
+                replan_count=memory.replan_count,
+            )
+
         _divider("═")
-        _section("DONE", "All steps processed")
+        _section("DONE", "All steps processed — goal achieved")
         _divider("═")
 
         return RunResult(

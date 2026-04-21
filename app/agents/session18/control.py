@@ -74,7 +74,6 @@ class ControlDecision:
 
 MAX_RETRIES_PER_STEP    = 1   # How many times a step may be retried before skip
 MAX_TOTAL_REPLANS       = 3   # Maximum replan events allowed in one run
-MAX_TOTAL_FAILURES      = 5   # Maximum cumulative step failures before hard stop
 
 
 # ---------------------------------------------------------------------------

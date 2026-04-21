@@ -98,24 +98,74 @@ class PlanEvaluator:
         # Rule 1: Critical step failed and downstream steps depend on it
         # ──────────────────────────────────────────────────────────────────
         # A "critical failure" is score==0.0 (hard crash or domain error).
-        # If any remaining steps depend on this step, the plan is broken.
+        # If remaining steps depend on this step, the plan is broken.
+        #
+        # Two sub-cases:
+        #
+        #   Rule 1a — PERMANENT failure (data does not exist):
+        #     The error is about missing data, not a service problem.
+        #     Retrying or replanning cannot create data that doesn't exist.
+        #     → goal_still_reachable = False → STOP
+        #
+        #     Teaching example (Scenario 1 — customer_missing):
+        #       Customer CUST-404 is not in the CRM.  No alternative service
+        #       can produce this customer's history.  The downstream steps
+        #       (churn detection, email drafting) REQUIRE this data.  STOP.
+        #
+        #   Rule 1b — SERVICE failure (service unavailable, may have backup):
+        #     The error is about a service being down, not data being absent.
+        #     A different service or approach might succeed.
+        #     → goal_still_reachable = True, requires_replan = True (full)
+        #
+        #     Teaching example (Scenario 4 — replan_loop):
+        #       Calendar service is unavailable.  The system tries a backup
+        #       calendar service via full_replan.  If that also fails with
+        #       the same plan structure, the loop guard catches it.
+        #
         if step_evaluation.is_critical and not step_succeeded:
             downstream = self._find_downstream_steps(plan, step_id)
             if downstream:
-                return PlanEvaluation(
-                    goal_still_reachable=True,   # Let control try full_replan before giving up
-                    dependency_broken=True,
-                    strategy_failed=False,
-                    repeated_failure_pattern=False,
-                    requires_replan=True,
-                    replan_scope="full",
-                    explanation=(
-                        f"Rule 1: '{step_id}' had a critical failure (score=0.0). "
-                        f"Downstream steps {[s.step_id for s in downstream]} "
-                        f"depend on its output and cannot run. "
-                        f"Full replan triggered."
-                    ),
+                # Check if this is a permanent data-missing error
+                failure_reason = (step_evaluation.feedback or "").lower()
+                is_permanent = any(
+                    kw in failure_reason
+                    for kw in ["not found", "does not exist", "no such", "missing"]
                 )
+
+                if is_permanent:
+                    # Rule 1a: data doesn't exist → STOP
+                    return PlanEvaluation(
+                        goal_still_reachable=False,
+                        dependency_broken=True,
+                        strategy_failed=False,
+                        repeated_failure_pattern=False,
+                        requires_replan=False,
+                        explanation=(
+                            f"Rule 1a: '{step_id}' had a permanent failure (score=0.0). "
+                            f"Downstream steps {[s.step_id for s in downstream]} "
+                            f"depend on its output and cannot run. "
+                            f"The failure is not transient — the required data does not exist. "
+                            f"Retry and replan will not help. "
+                            f"Goal is unreachable → STOP."
+                        ),
+                    )
+                else:
+                    # Rule 1b: service unavailable → try full_replan
+                    return PlanEvaluation(
+                        goal_still_reachable=True,
+                        dependency_broken=True,
+                        strategy_failed=False,
+                        repeated_failure_pattern=False,
+                        requires_replan=True,
+                        replan_scope="full",
+                        explanation=(
+                            f"Rule 1b: '{step_id}' had a critical failure (score=0.0). "
+                            f"Downstream steps {[s.step_id for s in downstream]} "
+                            f"depend on its output and cannot run. "
+                            f"The failure appears to be a service issue (not missing data). "
+                            f"Full replan triggered to try an alternative approach."
+                        ),
+                    )
             else:
                 # Critical failure but no downstream — only this step is lost
                 return PlanEvaluation(

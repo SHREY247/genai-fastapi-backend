@@ -70,19 +70,21 @@ def _make_fallback_step(step_id: str, tool_name: str, description: str) -> PlanS
 
 
 # Fallback catalogue — keyed by (scenario, repair_type)
+#
+# IMPORTANT: Every tool_name referenced here MUST be registered in the
+# corresponding scenario's TOOL_REGISTRY in scenarios.py.  If a fallback
+# step references an unregistered tool, the executor will return an error
+# and the demo will be semantically misleading.
+#
+# Scenarios that stop on failure (customer_missing) have NO catalogue entry
+# because no replan is attempted — the system stops cleanly.
+#
 FALLBACK_CATALOGUE: dict[str, List[PlanStep]] = {
-    # Scenario 1 — customer_missing: try an alternative data source
-    "customer_missing_local": [
-        _make_fallback_step(
-            "step_1_alt",
-            "fetch_customer_from_archive",
-            "Fetch customer history from monthly data archive (fallback source).",
-        )
-    ],
     # Scenario 2 — transient_timeout: nothing to replan, handled by retry
     # (ReplanEngine won't be called for this scenario)
 
     # Scenario 3 — strategy_failure (scraping): switch to pricing API
+    # Tools: call_pricing_api, format_api_report → registered in SCENARIO_3_TOOLS
     "strategy_failure_branch": [
         _make_fallback_step(
             "step_2_api",
@@ -96,6 +98,7 @@ FALLBACK_CATALOGUE: dict[str, List[PlanStep]] = {
         ),
     ],
     # Scenario 4 — replan_loop: try backup calendar (also broken)
+    # Tools: check_calendar_backup, choose_slot, confirm_booking → registered in SCENARIO_4_TOOLS
     # check_calendar_backup is also unavailable — so the system tries to
     # full_replan AGAIN.  The second full_replan produces the SAME plan
     # (same step IDs + tool names after reindex), so the loop guard fires.
@@ -125,14 +128,6 @@ FALLBACK_CATALOGUE: dict[str, List[PlanStep]] = {
             tool_name="confirm_booking",
             input={},
             depends_on=["step_2"],   # depends on step_2 after reindex
-        ),
-    ],
-    # Generic full regeneration fallback
-    "full_regen_default": [
-        _make_fallback_step(
-            "step_1_regen",
-            "manual_fallback",
-            "Route request to human agent for manual handling.",
         ),
     ],
 }
@@ -317,9 +312,13 @@ class ReplanEngine:
         # using check_calendar_backup which is ALSO broken.  The second call to
         # full_regenerate will produce the SAME plan again, triggering the loop guard.
         fallback_key = self._pick_full_regen_key(goal)
-        fallback_steps = copy.deepcopy(
-            FALLBACK_CATALOGUE.get(fallback_key, FALLBACK_CATALOGUE["full_regen_default"])
-        )
+        if fallback_key not in FALLBACK_CATALOGUE:
+            raise ValueError(
+                f"No fallback catalogue entry for key '{fallback_key}'. "
+                f"Available keys: {list(FALLBACK_CATALOGUE.keys())}. "
+                f"This scenario's control layer should not have requested full_replan."
+            )
+        fallback_steps = copy.deepcopy(FALLBACK_CATALOGUE[fallback_key])
         fallback_steps = _reindex_steps(fallback_steps)
 
         new_plan = Plan(user_query=goal, steps=fallback_steps)
@@ -346,8 +345,6 @@ class ReplanEngine:
         """
         tname = failing_step.tool_name or ""
 
-        if "customer" in tname or "crm" in tname or "archive" in tname:
-            return f"customer_missing_{scope}"
         if "scrape" in tname or "pricing" in tname or "api" in tname:
             return f"strategy_failure_{scope}"
         if "calendar" in tname or "booking" in tname or "slot" in tname:
@@ -360,15 +357,16 @@ class ReplanEngine:
         Map an original goal string to the full-regen catalogue key.
 
         Teaching note:
-          In a real system you would pass the failure context to an LLM.
-          Here we use keyword matching for deterministic, inspectable behaviour.
+          Only the replan_loop scenario ("Book appointment") has a
+          full-regen entry.  Other scenarios either STOP (customer_missing)
+          or use branch repair (strategy_failure).
         """
         goal_lower = goal.lower()
         if "appointment" in goal_lower or "booking" in goal_lower:
             return "replan_loop_full"
-        if "customer" in goal_lower or "retention" in goal_lower:
-            return "full_regen_default"   # no specific fallback for scenario 1
-        return "full_regen_default"
+        # No matching full-regen entry — this should not normally be reached
+        # because the control layer won't request full_replan for other scenarios.
+        return "replan_loop_full"  # safe fallback — will trigger loop guard
 
     def _default_local_fallback(self, failing_step: PlanStep) -> List[PlanStep]:
         """Generic single-step fallback when no specific catalogue entry exists."""
@@ -381,12 +379,12 @@ class ReplanEngine:
         ]
 
     def _default_branch_fallback(self, failing_step: PlanStep) -> List[PlanStep]:
-        """Generic branch fallback."""
+        """Generic branch fallback — used when no catalogue entry matches."""
         return [
             _make_fallback_step(
                 step_id=f"{failing_step.step_id}_branch_alt",
-                tool_name="manual_fallback",
-                description="Route to manual processing — automated branch failed.",
+                tool_name=f"{failing_step.tool_name}_alt",
+                description=f"Alternative approach for '{failing_step.tool_name}' (branch repair).",
             )
         ]
 

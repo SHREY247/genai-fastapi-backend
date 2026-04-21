@@ -69,12 +69,15 @@ SCENARIO_1_TOOLS = {
 
 SCENARIO_1_DESCRIPTION = (
     "Customer ID CUST-404 does not exist in the CRM. "
-    "fetch_customer_history returns an error immediately."
+    "fetch_customer_history returns a domain error immediately. "
+    "This is NOT a transient failure — retry will not help."
 )
 
 SCENARIO_1_EXPECTED = (
-    "Plan invalidates after step_1 (critical failure, downstream depends on it). "
-    "System stops — goal is unreachable without customer data."
+    "step_1 fails critically (domain error, score=0.0). "
+    "PlanEvaluator Rule 1 fires: downstream steps depend on it, "
+    "the data does not exist, goal is unreachable. "
+    "System issues STOP — no replan attempted."
 )
 
 
@@ -204,8 +207,8 @@ SCENARIO_3_TOOLS = {
 }
 
 SCENARIO_3_DESCRIPTION = (
-    "search_websites succeeds. scrape_prices returns incomplete=False data "
-    "(JS-rendered pages). The strategy of static scraping is broken."
+    "search_websites succeeds. scrape_prices returns incomplete data "
+    "(JS-rendered pages, complete=False). The strategy of static scraping is broken."
 )
 
 SCENARIO_3_EXPECTED = (
@@ -246,16 +249,6 @@ def _check_calendar_backup_unavailable(**kwargs) -> dict:
     return {"error": "Backup calendar service also unavailable."}
 
 
-def _manual_fallback_also_fails(**kwargs) -> dict:
-    """
-    Even the manual fallback is unavailable in this scenario.
-    When the full replan produces a plan with 'manual_fallback',
-    that tool also fails — causing a second full replan.
-    The second full replan produces the SAME plan (same hash),
-    which the loop guard detects, forcing a stop.
-    """
-    return {"error": "Manual fallback service also unavailable. System cannot recover."}
-
 
 SCENARIO_4_TOOLS = {
     "check_calendar":        _check_calendar_unavailable,
@@ -263,7 +256,6 @@ SCENARIO_4_TOOLS = {
     "confirm_booking":       _confirm_booking_blocked,
     # Fallback tools — also broken, to demonstrate the loop guard
     "check_calendar_backup": _check_calendar_backup_unavailable,
-    "manual_fallback":       _manual_fallback_also_fails,
 }
 
 SCENARIO_4_DESCRIPTION = (
