@@ -2755,31 +2755,232 @@ python3 -m app.agents.session19.playground --query "Generate customer retention 
 3. **STRATEGY SCORES**: Evaluator computes scores purely by `(1/cost) + (1/latency) + risk_bonus` — keeping math fully transparent for classroom explanations.
 4. **SESSION 18 DELEGATION**: Note the architecture — Session 19 implements the Open/Closed Principle. It wraps the Session 18 orchestrator. The winning strategy gets transformed into a `Plan`, and Session 18 assumes execution responsibilities (with its original step evaluations, control loops, and retry fallbacks still fully active).
 
+### Quick Reference — Session 19 All Commands
 
----
-
-## Session 19 — Decision Layer & Constraint Filtering
-
-Session 19 introduces a Decision Layer that occurs **before** execution. It evaluates multiple approaches and selects the best one based on transparent scoring metrics.
-
-**Pipeline Update:**
-`generate → filter (constraints) → evaluate → select → execute`
-
-### Usage
-
-**Run the default demo (LLM evaluation query):**
 ```bash
+# Switch to the correct branch
+git checkout session19-decision-layer
+
+# Run the default demo (LLM evaluation + customer retention)
 python3 -m app.agents.session19.playground
-```
 
-**Run a custom query:**
-```bash
+# Run a custom query
+python3 -m app.agents.session19.playground --query "Summarize a policy document"
 python3 -m app.agents.session19.playground --query "Generate customer retention email"
 ```
 
-### What to Look For in the Output
+---
 
-1. **GENERATED STRATEGIES**: See 2-3 candidate strategies dynamically generated for the goal with varying risk, latency, and cost levels.
-2. **CONSTRAINT FILTERING**: Notice strategies being rejected if they violate constraints (e.g., cost > 5.0, latency > 6.0, or risk level high).
-3. **STRATEGY SCORES**: Score is determined purely by `(1/cost) + (1/latency) + risk_bonus` — keeping math fully transparent for the classroom.
-4. **SESSION 18 DELEGATION**: Note the Open/Closed Principle. Session 19 wraps Session 18 orchestrator. The strategy becomes a Plan, and Session 18 takes over execution with loop guard and retry logic intact.
+## Session 19 — Key Takeaways for Students
+
+1. **Decision before execution** — choosing the right strategy is as important as executing it.
+2. **Constraint filtering** — reject invalid strategies BEFORE scoring them (efficiency + correctness).
+3. **Transparent scoring** — `(1/cost) + (1/latency) + risk_bonus` is simple enough to verify on paper.
+4. **The `DecisionTrace`** is the "receipt" — it answers "why this strategy?" without re-running anything.
+5. **Open/Closed Principle** — Session 19 wraps Session 18 via composition, never modifying it.
+6. **Everything is deterministic** — no LLM calls, same output every time.
+
+---
+
+## Session 20 — Evaluation & Trace Debugging
+
+Session 20 adds a **post-execution analysis layer** that evaluates whether the decision was actually good and diagnoses what went wrong when it wasn't.
+
+**Pipeline Update:**
+```
+Session 19: decide → execute
+Session 20: decide → execute → EVALUATE → DEBUG
+```
+
+### The Core Question
+
+Session 19 taught: *"How does the system decide?"*
+Session 20 teaches: *"Was that decision correct? Where did it fail? How do we know?"*
+
+### What Changes from Session 19
+
+| Session 19 | Session 20 (adds) |
+|---|---|
+| Decision + Execution pipeline | + Post-execution evaluation |
+| DecisionTrace shows what was chosen | + EvaluationResult scores HOW GOOD the choice was |
+| No post-run analysis | + TraceDebugger diagnoses failures with root cause + fix |
+| Trace = logging | Trace = DEBUGGING EVIDENCE |
+
+### New Modules
+
+| File | Purpose |
+|------|---------|
+| `app/agents/session20/models.py` | `EvaluationResult` (3-score breakdown), `TraceDebugReport` (root-cause analysis) |
+| `app/agents/session20/evaluation_engine.py` | `EvaluationEngine` — scores decision quality (40%), constraint adherence (30%), execution success (30%) |
+| `app/agents/session20/trace_debugger.py` | `TraceDebugger` — detects 4 failure patterns with root-cause analysis |
+| `app/agents/session20/playground.py` | Two-demo CLI: normal case + simulated selector bug |
+
+### Evaluation Dimensions
+
+| Dimension | Weight | What It Measures |
+|------|-------|---------|
+| Decision Quality | 40% | Was the best-scoring strategy actually selected? |
+| Constraint Adherence | 30% | Did the selected strategy respect all constraints? |
+| Execution Success | 30% | Did all execution steps complete successfully? |
+
+### TraceDebugger Failure Patterns
+
+| Pattern | Severity | Root Cause |
+|---------|----------|------------|
+| Constraint violation | Critical | Filter bug — violating strategy got through |
+| Wrong strategy selected | High | Selector logic error or score mutation |
+| All strategies weak | Medium | No strong options — generator or constraints issue |
+| Execution failures | Variable | Tool reliability, not decision quality |
+| No issue | — | System operating correctly |
+
+---
+
+## Session 20 — Getting Started (Students)
+
+### Prerequisites
+
+- Python 3.10+
+- **No API keys needed** — fully deterministic, zero LLM calls
+- No new pip packages required
+
+### Step 1 — Switch to the Session 20 branch
+
+```bash
+git fetch origin
+git checkout session20-evaluation-trace-debugging
+```
+
+### Step 2 — Verify imports (no API key needed)
+
+```bash
+python3 -c "
+from app.agents.session20.models import EvaluationResult, TraceDebugReport
+from app.agents.session20.evaluation_engine import EvaluationEngine
+from app.agents.session20.trace_debugger import TraceDebugger
+print('Session 20 imports OK')
+"
+```
+
+**Expected:**
+```
+Session 20 imports OK
+```
+
+### Step 3 — Run the full demo
+
+```bash
+python3 -m app.agents.session20.playground
+```
+
+---
+
+## Session 20 — Demo Commands
+
+### Run Both Demos (Recommended First Run)
+
+```bash
+python3 -m app.agents.session20.playground
+```
+
+Runs both demo scenarios back-to-back. Best for classroom overview.
+
+---
+
+### Demo 1 — Normal Case (Good Decision)
+
+**What happens:** DecisionEngine selects "Benchmark Suite" (highest score), all 4 execution steps succeed, evaluation confirms all three dimensions at 1.0.
+
+**Look for in output:**
+```
+Decision Quality:     1.000  ████████████████████
+Constraint Adherence: 1.000  ████████████████████
+Execution Success:    1.000  ████████████████████
+Overall Score:        1.000  ████████████████████
+
+Detected Issues:
+  🔍 No issues detected.
+
+Root Cause:
+  🎯 No failure detected — the decision and execution performed well.
+```
+
+**Teaching point:** *"When everything works, the evaluation is boring — and that's exactly what you want. A clean trace debug report means the system is operating correctly."*
+
+---
+
+### Demo 2 — Debug Case (Simulated Selector Bug)
+
+**What happens:** The demo tampers with the DecisionTrace to simulate a selector bug — it swaps the selected strategy to the lowest-scoring option. The EvaluationEngine catches the suboptimal selection and the TraceDebugger diagnoses the root cause.
+
+**Look for in output:**
+```
+⚠ SIMULATED BUG: selected_strategy was changed to a lower-scoring option.
+
+Decision Quality:     0.655  █████████████░░░░░░░
+Constraint Adherence: 1.000  ████████████████████
+Execution Success:    1.000  ████████████████████
+Overall Score:        0.862  █████████████████░░░
+
+Failure Points:
+  ⚠ Selected 'LLM-as-Judge' (score=1.583) is not the best. 'Benchmark Suite' scored 2.417.
+
+Root Cause:
+  🎯 Strategy selector chose 'LLM-as-Judge' but 'Benchmark Suite' had a higher score.
+
+Recommended Fix:
+  🔧 Review StrategySelector.select() logic.
+```
+
+**Teaching point:** *"This is why traces exist. Without the trace, you'd see 'it worked' and move on. With the trace, the evaluator catches that a suboptimal strategy was chosen — even though execution succeeded. That's the difference between LOGGING and DEBUGGING."*
+
+---
+
+### Quick Reference — Session 20 All Commands
+
+```bash
+# Switch to the correct branch
+git checkout session20-evaluation-trace-debugging
+
+# Verify imports
+python3 -c "from app.agents.session20.evaluation_engine import EvaluationEngine; print('OK')"
+
+# Run both demos
+python3 -m app.agents.session20.playground
+```
+
+---
+
+## Session 20 — Key Takeaways for Students
+
+1. **Trace is not just logging** — it's debugging evidence. The EvaluationEngine reads traces like a doctor reads lab results.
+2. **Three-score breakdown reveals WHERE things went wrong** — "Overall = 0.4" is useless. "Decision = 0.9, Execution = 0.0" tells you the problem is in the executor.
+3. **The TraceDebugger detects patterns** — wrong selection, weak strategies, constraint violations, and execution failures are distinct failure modes.
+4. **Root-cause analysis is actionable** — every debug report includes a specific fix recommendation.
+5. **Post-execution evaluation catches subtle bugs** — a system can "succeed" (all steps pass) while making a suboptimal decision. Only evaluation-on-trace reveals this.
+6. **Everything is deterministic** — every score traces to an explicit formula. No black-box behaviour.
+
+---
+
+## Session 20 — Common Issues
+
+| Issue | Fix |
+|-------|-----|
+| `ModuleNotFoundError: No module named 'app.agents.session20'` | Run `git checkout session20-evaluation-trace-debugging` from the repo root |
+| `ModuleNotFoundError: No module named 'app.agents.session19'` | Session 20 depends on Session 19 — both must exist on the branch |
+| `Command 'python' not found` | Use `python3 -m app.agents.session20.playground ...` |
+
+---
+
+## Session Progression Summary
+
+```
+Session 13 → Minimal ReAct loop (single agent, free-text parsing)
+Session 14 → Reliable agent (structured JSON, validation, retry, observability)
+Session 15 → Multi-agent system (Planner + Executor + Validator + Orchestrator)
+Session 16 → Control Layer Part 1 (Trace + Evaluation — observe before controlling)
+Session 17 → Control Layer Part 2 (Execution Memory + Adaptive Control)
+Session 18 → Plan-Level Intelligence (Plan Validity + Failure Propagation + Replanning)
+Session 19 → Decision Layer (Strategy Generation + Constraint Filtering + Selection)
+Session 20 → Evaluation & Trace Debugging (Post-decision analysis + Root-cause diagnosis)
+```
+
