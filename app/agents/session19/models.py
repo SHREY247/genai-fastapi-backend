@@ -90,17 +90,28 @@ class DecisionTrace:
     dashboards) can see WHY a particular strategy was chosen.
 
     Attributes:
-        strategies:         All candidate strategies that were generated.
-        scores:             Numeric score for each strategy, keyed by name.
-        selected_strategy:  Name of the strategy that was selected.
-        reasoning:          Human-readable explanation of the selection.
+        strategies:           All candidate strategies that were generated.
+        scores:               Numeric score for each strategy, keyed by name.
+        selected_strategy:    Name of the strategy that was selected.
+        reasoning:            Human-readable explanation of the selection.
+        rejected_strategies:  Names of strategies removed by constraint filtering.
+        rejection_reasons:    Why each rejected strategy was filtered out.
+        constraints_applied:  The constraint dict that was used for filtering.
 
     Teaching note:
       This is the "explainability" layer for the Decision Engine.
       Asking "why did the system choose Strategy B?" is answered entirely
       by inspecting this trace — no need to re-run anything.
+
+      The rejected_strategies / rejection_reasons fields were added to
+      support constraint filtering.  They show not just what was CHOSEN,
+      but also what was EXCLUDED and why — critical for auditing.
     """
-    strategies:        List[Strategy]
-    scores:            Dict[str, float]
-    selected_strategy: str
-    reasoning:         str
+    strategies:           List[Strategy]
+    scores:               Dict[str, float]
+    selected_strategy:    str
+    reasoning:            str
+    # Constraint filtering fields (defaults keep backward compatibility)
+    rejected_strategies:  List[str]          = field(default_factory=list)
+    rejection_reasons:    Dict[str, str]     = field(default_factory=dict)
+    constraints_applied:  Dict[str, object]  = field(default_factory=dict)

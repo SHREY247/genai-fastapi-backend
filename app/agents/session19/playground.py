@@ -63,9 +63,33 @@ def _print_strategies_detail(dt: DecisionTrace) -> None:
             print(f"      {j}. {step}")
 
 
+def _print_constraint_filter(dt: DecisionTrace) -> None:
+    """Print the constraint filtering results."""
+    _section_header("CONSTRAINT FILTERING")
+
+    # Show the constraints that were applied
+    if dt.constraints_applied:
+        print(f"\n  Constraints:")
+        for key, val in dt.constraints_applied.items():
+            print(f"    {key}: {val}")
+
+    # Show rejected strategies with reasons
+    if dt.rejected_strategies:
+        print(f"\n  Rejected ({len(dt.rejected_strategies)}):")
+        for name in dt.rejected_strategies:
+            reason = dt.rejection_reasons.get(name, "unknown")
+            print(f"    ✗ {name}")
+            print(f"      → {reason}")
+    else:
+        print(f"\n  No strategies rejected — all passed constraints.")
+
+    surviving = len(dt.strategies) - len(dt.rejected_strategies)
+    print(f"\n  Surviving: {surviving} of {len(dt.strategies)} strategies")
+
+
 def _print_scores(dt: DecisionTrace) -> None:
     """Print the scoring breakdown."""
-    _section_header("STRATEGY SCORES")
+    _section_header("STRATEGY SCORES (surviving only)")
 
     sorted_scores = sorted(dt.scores.items(), key=lambda x: x[1], reverse=True)
     print()
@@ -124,6 +148,7 @@ def run_demo(query: str) -> None:
     decision = engine.decide(query)
 
     _print_strategies_detail(decision)
+    _print_constraint_filter(decision)
     _print_scores(decision)
     _print_selection(decision)
 

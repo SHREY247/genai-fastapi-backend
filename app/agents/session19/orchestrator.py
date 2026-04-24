@@ -308,8 +308,28 @@ def _print_decision_trace(dt: DecisionTrace) -> None:
         print(f"  │     Cost:    {s.estimated_cost:.1f}  |  Latency: {s.estimated_latency:.1f}  |  Risk: {s.risk_level}")
         print(f"  │")
 
+    # ── Constraint filtering section ──────────────────────────────
+    if dt.constraints_applied:
+        print(f"  │  ── Constraints Applied ──")
+        for key, val in dt.constraints_applied.items():
+            print(f"  │     {key}: {val}")
+        print(f"  │")
+
+    if dt.rejected_strategies:
+        print(f"  │  ── Rejected ({len(dt.rejected_strategies)}) ──")
+        for name in dt.rejected_strategies:
+            reason = dt.rejection_reasons.get(name, "unknown")
+            print(f"  │     ✗ {name}")
+            print(f"  │       → {reason}")
+        print(f"  │")
+
+    surviving_count = len(dt.strategies) - len(dt.rejected_strategies)
+    if dt.rejected_strategies:
+        print(f"  │  Surviving strategies: {surviving_count}")
+        print(f"  │")
+
+    # ── Scores (only for surviving strategies) ────────────────────
     print(f"  │  ── Scores ──")
-    # Sort by score descending for clear ranking
     sorted_scores = sorted(dt.scores.items(), key=lambda x: x[1], reverse=True)
     for i, (name, score) in enumerate(sorted_scores, 1):
         marker = " ★" if name == dt.selected_strategy else ""
