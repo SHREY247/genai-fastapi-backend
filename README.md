@@ -2726,3 +2726,60 @@ python3 -m app.agents.session18.playground --scenario replan_loop
 | `Command 'python' not found` | Use `python3 -m app.agents.session18.playground ...` |
 | Output looks different from expected | Session 18 is deterministic — check for local changes with `git status` |
 | No `[REPLAN]` lines appearing | Only `customer_missing`, `strategy_failure`, and `replan_loop` trigger replans. `transient_timeout` only retries. |
+
+---
+
+## Session 19 — Decision Layer & Constraint Filtering
+
+Session 19 introduces a **Decision Layer** that occurs *before* traditional execution. It dynamically generates multiple strategies, filters them against defined constraints, and scores surviving candidates to determine the best path forward.
+
+**Pipeline Update:**
+`generate → filter (constraints) → evaluate → select → execute`
+
+### Usage
+
+**Run the default demo (LLM evaluation query):**
+```bash
+python3 -m app.agents.session19.playground
+```
+
+**Run a custom query:**
+```bash
+python3 -m app.agents.session19.playground --query "Generate customer retention email"
+```
+
+### What to Look For in the Output
+
+1. **GENERATED STRATEGIES**: See 2-3 candidate strategies dynamically generated for the goal with varying risk, latency, and cost variants.
+2. **CONSTRAINT FILTERING**: Notice strategies being forcefully rejected if they violate constraints (e.g., cost > 5.0, latency > 6.0, or unacceptable risk).
+3. **STRATEGY SCORES**: Evaluator computes scores purely by `(1/cost) + (1/latency) + risk_bonus` — keeping math fully transparent for classroom explanations.
+4. **SESSION 18 DELEGATION**: Note the architecture — Session 19 implements the Open/Closed Principle. It wraps the Session 18 orchestrator. The winning strategy gets transformed into a `Plan`, and Session 18 assumes execution responsibilities (with its original step evaluations, control loops, and retry fallbacks still fully active).
+
+
+---
+
+## Session 19 — Decision Layer & Constraint Filtering
+
+Session 19 introduces a Decision Layer that occurs **before** execution. It evaluates multiple approaches and selects the best one based on transparent scoring metrics.
+
+**Pipeline Update:**
+`generate → filter (constraints) → evaluate → select → execute`
+
+### Usage
+
+**Run the default demo (LLM evaluation query):**
+```bash
+python3 -m app.agents.session19.playground
+```
+
+**Run a custom query:**
+```bash
+python3 -m app.agents.session19.playground --query "Generate customer retention email"
+```
+
+### What to Look For in the Output
+
+1. **GENERATED STRATEGIES**: See 2-3 candidate strategies dynamically generated for the goal with varying risk, latency, and cost levels.
+2. **CONSTRAINT FILTERING**: Notice strategies being rejected if they violate constraints (e.g., cost > 5.0, latency > 6.0, or risk level high).
+3. **STRATEGY SCORES**: Score is determined purely by `(1/cost) + (1/latency) + risk_bonus` — keeping math fully transparent for the classroom.
+4. **SESSION 18 DELEGATION**: Note the Open/Closed Principle. Session 19 wraps Session 18 orchestrator. The strategy becomes a Plan, and Session 18 takes over execution with loop guard and retry logic intact.
