@@ -2971,6 +2971,292 @@ python3 -m app.agents.session20.playground
 
 ---
 
+## Session 21 — Stateful Agent Workflows: Memory, Human-in-the-Loop, and Production Control
+
+Session 21 shifts from the **multi-agent planner-executor architecture** to **production-grade stateful workflows**. Instead of coordinating multiple agents, we build a single cohesive workflow with explicit state management, memory layers, human-in-the-loop gates, and risk-based autonomy.
+
+**Use Case:** Customer Support Resolution Workflow
+
+### The Core Question
+
+Sessions 13–20 taught: *"How do agents plan, execute, evaluate, and recover?"*
+Session 21 teaches: *"How do you manage evolving state, enforce policies, involve humans at the right moments, and measure workflow quality?"*
+
+### What's Different from Previous Sessions
+
+| Previous Sessions (13–20) | Session 21 |
+|---|---|
+| Multi-agent coordination (Planner + Executor + Validator) | Single stateful workflow pipeline |
+| Focus on planning, execution, evaluation | Focus on state, memory, human gates, risk |
+| Trace = observability for debugging | Trace = append-only audit trail built into state |
+| No concept of memory across runs | Short-term (session) + long-term (customer history) memory |
+| No human involvement | Human-in-the-loop approval gate for high-risk actions |
+| Agent decides and executes | Agent recommends; system decides autonomy level |
+
+### Key Concepts
+
+| Concept | What It Means |
+|---------|---------------|
+| **State** | The current, mutable snapshot of a workflow case (`SupportCase`) |
+| **Trace** | An append-only log of every step the workflow took (`list[TraceEvent]`) |
+| **Short-term Memory** | Session-scoped cache — discarded when the workflow ends |
+| **Long-term Memory** | Persistent customer knowledge that outlives single workflows |
+| **Human-in-the-Loop** | A synchronous gate that pauses the workflow for human review |
+| **Risk-Based Autonomy** | Low risk → auto-resolve; high risk → require human approval |
+| **Policy-Grounded Actions** | Decisions cite retrieved policy, never invented rules |
+
+### Workflow Pipeline
+
+```
+Customer message
+  → classify issue
+  → determine priority
+  → attach policy (mock RAG)
+  → enrich with business data (order + customer lookup)
+  → decide resolution (policy-grounded)
+  → apply risk guard (low / medium / high)
+  → human approval gate (if needed)
+  → draft response
+  → create ticket / log
+  → compute workflow metrics
+```
+
+### New Modules
+
+| File | Purpose |
+|------|---------|
+| `app/agents/session21/models.py` | `SupportCase`, `TraceEvent`, `OrderDetails`, `CustomerProfile`, `PolicyContext`, `WorkflowMetrics`, `WorkflowResult` |
+| `app/agents/session21/memory.py` | `ShortTermMemory` (session cache) + `LongTermMemory` (persistent customer knowledge) |
+| `app/agents/session21/policy_store.py` | 5 realistic policies + `retrieve_policy()` with priority-based escalation |
+| `app/agents/session21/tools.py` | 4 deterministic mock tools + 3 fake orders + 3 fake customers |
+| `app/agents/session21/workflow.py` | 9-step pipeline engine — the heart of the session |
+| `app/agents/session21/metrics.py` | 4 workflow metrics: tool accuracy, completion, human intervention, step efficiency |
+| `app/agents/session21/demo.py` | Runnable demo with 5 scenarios + memory demonstration |
+| `app/agents/session21/README.md` | Detailed session docs with LangGraph bridge |
+
+### Workflow Metrics
+
+| Metric | Formula | What It Tells You |
+|--------|---------|-------------------|
+| Tool Selection Accuracy | Jaccard(expected, used) | Did the agent use the right tools? |
+| Task Completion | 1.0 if terminal state | Did the workflow finish? |
+| Human Intervention | 1.0 if approval needed | How often do humans step in? |
+| Step Efficiency | expected_steps / actual_steps | Was the workflow bloated? |
+
+### Risk-Based Autonomy Rules
+
+| Trigger | Risk Level | Outcome |
+|---------|------------|---------|
+| Delivery delay, low-value items | Low | Auto-complete |
+| Damaged item > $2,000 | Medium | Request evidence, auto-complete |
+| Refund > $5,000 | High | Human approval required |
+| VIP + angry / public threat | High | Human approval required |
+| Escalation / unknown issue | High | Human approval required |
+
+### Demo Scenarios
+
+| Case | Issue | Risk | Human Approval | Outcome |
+|------|-------|------|----------------|---------|
+| A | Delivery delay ($149) | Low | Not required | ✅ Auto-completed |
+| B | Damaged monitor ($2,499) | Medium | Not required | ✅ Evidence requested, completed |
+| C1 | VIP threat ($5,899) | High | Pending (None) | ⏸️ Waiting for human |
+| C2 | VIP threat ($5,899) | High | Approved | ✅ Completed |
+| C3 | VIP threat ($5,899) | High | Rejected | ❌ Rejected |
+
+---
+
+## Session 21 — Getting Started (Students)
+
+### Prerequisites
+
+- Python 3.10+
+- **No API keys needed** — fully deterministic, zero LLM calls
+- No new pip packages required (uses only `dataclasses` from stdlib)
+
+### Step 1 — Switch to the Session 21 branch
+
+```bash
+git fetch origin
+git checkout session21-stateful-agent-workflows
+```
+
+### Step 2 — Verify imports (no API key needed)
+
+```bash
+python3 -c "
+from app.agents.session21.models import SupportCase, WorkflowResult
+from app.agents.session21.memory import ShortTermMemory, LongTermMemory
+from app.agents.session21.workflow import run_support_workflow
+print('Session 21 imports OK')
+"
+```
+
+**Expected:**
+```
+Session 21 imports OK
+```
+
+### Step 3 — Run the full demo
+
+```bash
+python3 -m app.agents.session21.demo
+```
+
+---
+
+## Session 21 — Demo Commands
+
+### Run All Five Scenarios (Recommended First Run)
+
+```bash
+python3 -m app.agents.session21.demo
+```
+
+Runs all five demo scenarios back-to-back plus the memory demonstration. Best for classroom overview.
+
+---
+
+### Case A — Delivery Delay (Low Risk → Auto-Complete)
+
+**What happens:** Customer reports a late order → classified as `delivery_delay` → priority `low` → delivery policy attached → order looked up ($149, in transit) → recommended action: provide tracking update → risk: low → no human approval → auto-completes.
+
+**Look for in output:**
+```
+🏷️  Issue Type:          delivery_delay
+⚡ Priority:            low
+⚠️  Risk Level:          low
+🧑 Human Approval:      No (not_required)
+📊 Status:              completed
+Tool Selection Accuracy:  100%
+```
+
+**Teaching point:** *"Low-risk, low-value cases run end-to-end without any human involvement. This is the baseline — your agent should handle these autonomously."*
+
+---
+
+### Case B — Damaged Item (High-Value → Evidence Required)
+
+**What happens:** Customer reports a damaged $2,499 monitor → classified as `damaged_item` → policy requires photo evidence for items > $2,000 → recommended action: request evidence then refund → risk: medium → auto-completes with evidence request.
+
+**Look for in output:**
+```
+🎯 Recommended Action:  request_evidence_then_refund
+⚠️  Risk Level:          medium
+📨 Final Response:
+   ...process your refund once we receive photo evidence of the damage...
+```
+
+**Teaching point:** *"The system doesn't auto-refund. It follows policy — items over $2,000 require evidence. This is policy-grounded decision-making."*
+
+---
+
+### Case C — Angry VIP Threat (High Risk → Human Gate)
+
+Three variants show how the human approval gate works:
+
+**C1 (approve=None):** Workflow pauses at `waiting_for_human` — no response drafted yet.
+**C2 (approve=True):** Human approves → workflow completes → response drafted.
+**C3 (approve=False):** Human rejects → case marked rejected → follow-up response sent.
+
+**Look for in output:**
+```
+# C1
+📊 Status:              waiting_for_human
+⏸️  Workflow PAUSED — awaiting human approval
+
+# C2
+📊 Status:              completed
+✅ Human APPROVED the recommended action
+
+# C3
+📊 Status:              rejected
+❌ Human REJECTED the recommended action
+```
+
+**Teaching point:** *"The human-in-the-loop gate is not a suggestion — it's a synchronous gate. The workflow stops and returns control to the caller. In production, this would be a Slack notification or dashboard action with a callback."*
+
+---
+
+### Memory Demonstration
+
+After all cases run, the demo shows:
+
+```
+🧠 Short-Term Memory (active cases in session):
+   • CASE-A001: status=completed, issue=delivery_delay
+   • CASE-B002: status=completed, issue=damaged_item
+   ...
+
+🗄️  Long-Term Memory (customer history — persists across sessions):
+   • CUST-001: {..., 'total_interactions': 4, 'last_issue': 'delivery_delay'}
+   ...
+```
+
+**Teaching point:** *"Short-term memory is session-scoped — it's your working memory. Long-term memory persists — it's how the system learns from past interactions. In production, short-term = Redis, long-term = database."*
+
+---
+
+### Quick Reference — Session 21 All Commands
+
+```bash
+# Switch to the correct branch
+git checkout session21-stateful-agent-workflows
+
+# Verify imports
+python3 -c "from app.agents.session21.workflow import run_support_workflow; print('OK')"
+
+# Run the full demo
+python3 -m app.agents.session21.demo
+```
+
+---
+
+## Session 21 — Key Takeaways for Students
+
+1. **State ≠ Trace ≠ Memory** — State is where you are now (mutable). Trace is how you got here (append-only). Memory is what you remember across runs (persistent).
+2. **Human-in-the-loop is a gate, not a suggestion** — high-risk actions MUST pause for human approval. The workflow returns control to the caller.
+3. **Risk-based autonomy** — the system adapts how much autonomy it takes. Low risk = auto-resolve. High risk = human decides.
+4. **Policy-grounded decisions** — the agent recommends actions citing retrieved policy. It never invents refund rules.
+5. **The system never auto-refunds** — it recommends and drafts a response. Execution requires human sign-off for anything high-risk.
+6. **Four metrics tell the story** — tool accuracy, completion, human intervention, and step efficiency give you a complete picture of workflow quality.
+7. **Everything is deterministic** — zero LLM calls. Same output every time. Ready for a live classroom.
+
+---
+
+## Session 21 — Common Issues
+
+| Issue | Fix |
+|-------|-----|
+| `ModuleNotFoundError: No module named 'app.agents.session21'` | Run `git checkout session21-stateful-agent-workflows` from the repo root |
+| `Command 'python' not found` | Use `python3 -m app.agents.session21.demo` |
+| Output looks different from expected | Session 21 is deterministic — check for local changes with `git status` |
+| Step efficiency below 100% | Expected — the trace includes `workflow_start`, `workflow_end`, and gate steps beyond the core "useful" steps |
+
+---
+
+## Session 21 → Session 22 Bridge (LangGraph)
+
+Session 21 builds everything with **plain Python functions and dataclasses**. This is intentional — you need to understand the *concepts* before the framework.
+
+In Session 22, we'll rebuild this workflow using **LangGraph**, which gives you:
+- Graph-based workflow definition (visual + executable)
+- Built-in state management with typed state schemas
+- Native human-in-the-loop via `interrupt()` + `Command(resume=...)`
+- Conditional edges and branching
+- Persistence and checkpointing out of the box
+
+| Session 21 (Plain Python) | Session 22 (LangGraph) |
+|---------------------------|------------------------|
+| `SupportCase` dataclass | `TypedDict` state schema |
+| Function pipeline | Graph nodes + edges |
+| `if/else` branching | Conditional edges |
+| `human_approval_gate()` | `interrupt()` + `Command(resume=...)` |
+| `ShortTermMemory` dict | `MemorySaver` checkpointer |
+| `add_trace()` | Built-in state history |
+| `run_support_workflow()` | `graph.invoke()` / `graph.stream()` |
+
+---
+
 ## Session Progression Summary
 
 ```
@@ -2982,5 +3268,6 @@ Session 17 → Control Layer Part 2 (Execution Memory + Adaptive Control)
 Session 18 → Plan-Level Intelligence (Plan Validity + Failure Propagation + Replanning)
 Session 19 → Decision Layer (Strategy Generation + Constraint Filtering + Selection)
 Session 20 → Evaluation & Trace Debugging (Post-decision analysis + Root-cause diagnosis)
+Session 21 → Stateful Workflows (Memory + Human-in-the-Loop + Risk-Based Autonomy)
 ```
 
