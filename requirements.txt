@@ -26,3 +26,6 @@ rank-bm25
 # requires these packages. Pinned ranges tested with this codebase.
 ragas>=0.1.0,<0.3
 datasets>=2.14,<4
+
+# Session 22: Graph Runtime Engineering
+langgraph>=0.2.0,<=1.1.10  # tested with 1.1.10; requires interrupt/Command API

@@ -33,6 +33,7 @@ This session teaches you to build and reason about that retrieval system.
 | `session15-multi-agent-systems`   | Session 15 | Multi-Agent Systems — Planner, Executor, Validator, Orchestrator with typed contracts |
 | `session-16`                      | Session 16 | Control Layer Part 1 — Trace Layer (step-level visibility) + Evaluation Layer (deterministic scoring) |
 | `session-17-adaptive-systems`     | Session 17 | Control Layer Part 2 — Execution Memory + Deterministic Control Policy (adaptive retries, skips, stops) |
+| `session22_graph_runtime`         | Session 22 | Graph Runtime Engineering — LangGraph StateGraph, conditional routing, checkpointing, interrupt/resume |
 
 ---
 
@@ -3257,6 +3258,63 @@ In Session 22, we'll rebuild this workflow using **LangGraph**, which gives you:
 
 ---
 
+## Session 22 — Graph Runtime Engineering with LangGraph
+
+Session 22 converts the Session 21 manual workflow into a **graph runtime** using LangGraph.
+
+### What's New
+
+- **Shared state as runtime contract** — `TypedDict` with append-reducers for audit trails
+- **Nodes and conditional routing** — pure functions connected by declarative edges
+- **Checkpointing** — `MemorySaver` preserves execution state across interrupts
+- **Interrupt and resume** — `interrupt()` + `Command(resume=...)` for true runtime pause
+- **Execution inspection** — `graph.get_state(config)` to query state at any point
+
+### New Modules
+
+| Module | Purpose |
+|--------|---------|
+| `app/agents/session22/state.py` | `SupportWorkflowState` TypedDict + `create_initial_state()` |
+| `app/agents/session22/nodes.py` | 5 node functions: classify, policy, risk, draft, finalize |
+| `app/agents/session22/graph.py` | `build_graph()`, `compile_graph()`, conditional routing, interrupt node |
+| `app/agents/session22/demo_low_risk.py` | Low-risk case — full execution, no interrupt |
+| `app/agents/session22/demo_high_risk_interrupt.py` | High-risk case — pauses at human review |
+| `app/agents/session22/demo_resume.py` | Full interrupt → resume cycle with human feedback |
+| `app/agents/session22/README.md` | Detailed teaching documentation |
+
+### New Dependency
+
+```
+langgraph    # Graph runtime framework
+```
+
+### Session 22 — Getting Started
+
+```bash
+# Switch to the Session 22 branch
+git checkout session22_graph_runtime
+
+# Install LangGraph
+pip install langgraph
+```
+
+### Session 22 — Demo Commands
+
+```bash
+# Low-risk case — full execution, no interrupt
+python -m app.agents.session22.demo_low_risk
+
+# High-risk case — interrupt at human review
+python -m app.agents.session22.demo_high_risk_interrupt
+
+# Full interrupt → resume cycle
+python -m app.agents.session22.demo_resume
+```
+
+No API keys required — all logic is deterministic.
+
+---
+
 ## Session Progression Summary
 
 ```
@@ -3269,5 +3327,6 @@ Session 18 → Plan-Level Intelligence (Plan Validity + Failure Propagation + Re
 Session 19 → Decision Layer (Strategy Generation + Constraint Filtering + Selection)
 Session 20 → Evaluation & Trace Debugging (Post-decision analysis + Root-cause diagnosis)
 Session 21 → Stateful Workflows (Memory + Human-in-the-Loop + Risk-Based Autonomy)
+Session 22 → Graph Runtime Engineering (LangGraph StateGraph + Conditional Routing + Checkpoint/Interrupt/Resume)
 ```
 
