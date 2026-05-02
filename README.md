@@ -34,6 +34,7 @@ This session teaches you to build and reason about that retrieval system.
 | `session-16`                      | Session 16 | Control Layer Part 1 — Trace Layer (step-level visibility) + Evaluation Layer (deterministic scoring) |
 | `session-17-adaptive-systems`     | Session 17 | Control Layer Part 2 — Execution Memory + Deterministic Control Policy (adaptive retries, skips, stops) |
 | `session22_graph_runtime`         | Session 22 | Graph Runtime Engineering — LangGraph StateGraph, conditional routing, checkpointing, interrupt/resume |
+| `session23_multi_agent_orchestration` | Session 23 | Controlled Multi-Agent Orchestration — supervisor-worker pattern, specialist agents, shared state, market map |
 
 ---
 
