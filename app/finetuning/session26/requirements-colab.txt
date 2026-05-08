@@ -1,0 +1,19 @@
+# Session 26 — Colab / GPU Training Dependencies
+#
+# These dependencies are intended for Google Colab / GPU training environments.
+# They are NOT required for local validation scripts (validate_dataset.py, evaluate_outputs.py).
+#
+# Install in Colab with:
+#   pip install -r requirements-colab.txt
+#
+# Or install individually:
+#   pip install unsloth transformers datasets trl peft accelerate bitsandbytes
+
+unsloth
+transformers
+datasets
+trl
+peft
+accelerate
+bitsandbytes
+torch
